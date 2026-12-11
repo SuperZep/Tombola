@@ -1,7 +1,7 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT,
-} from './src/tombola.js?v=4';
+} from './src/tombola.js?v=5';
 import qrcode from './vendor/qrcode.mjs';
 
 const PEER_PREFIX = 'tombola-gm-';
@@ -78,21 +78,43 @@ function newPrizes(prizes, before, after) {
 function renderHome() {
   const m = load(MASTER_KEY);
   const pl = load(PLAYER_KEY);
+  const pick5 = () => { const set = new Set(); while (set.size < 5) set.add(1 + Math.floor(Math.random() * 90)); return [...set]; };
+  const balls = pick5();
   app.innerHTML = `
-    <h1 class="center">🎄 Tombola</h1>
-    ${pl?.code ? `<div class="panel"><p>Eri nella partita <b>${esc(pl.code)}</b> come <b>${esc(pl.name)}</b>.</p>
-      <button id="rejoin" class="big">Rientra</button></div>` : ''}
-    <div class="panel">
-      <h2>Gioca</h2>
-      <p class="muted">Inquadra il QR del master oppure scrivi il codice della partita.</p>
-      <button id="join" class="big">Entra in una partita</button>
-    </div>
-    <div class="panel">
-      <h2>Sono il master</h2>
-      <p class="muted">Il tuo telefono estrae i numeri e distribuisce le cartelle. Tienilo con la pagina aperta per tutta la partita.</p>
-      ${m?.code ? `<button id="resume" class="big">Riprendi partita ${esc(m.code)}</button>` : ''}
-      <button id="create" class="big ${m?.code ? 'secondary' : ''}">Nuova partita</button>
-    </div>`;
+    <header class="hero">
+      <div class="snow" aria-hidden="true">${'<i></i>'.repeat(14)}</div>
+      <p class="hero-kicker">✦ Natale in famiglia ✦</p>
+      <h1 class="hero-title">Tombola</h1>
+      <p class="hero-sub">Le cartelle sul telefono, i numeri in tempo reale.<br>Niente fagioli da perdere sotto il divano.</p>
+      <div class="balls" id="balls" aria-hidden="true">
+        ${balls.map((n, i) => `<span class="ball b${i}" style="animation-delay:${i * 0.18}s">${n}</span>`).join('')}
+      </div>
+    </header>
+
+    ${pl?.code || m?.code ? `<section class="resume">
+      ${pl?.code ? `<button id="rejoin" class="resume-btn"><span class="ico">↩︎</span><span><b>Rientra come ${esc(pl.name)}</b><small>Partita ${esc(pl.code)}</small></span></button>` : ''}
+      ${m?.code ? `<button id="resume" class="resume-btn"><span class="ico">▶︎</span><span><b>Riprendi la tua partita</b><small>Sei il master di ${esc(m.code)}</small></span></button>` : ''}
+    </section>` : ''}
+
+    <section class="choices">
+      <button id="join" class="choice play">
+        <span class="choice-ico">🎟️</span>
+        <span class="choice-txt"><b>Gioca</b><small>Inquadra il QR o scrivi il codice e ricevi le tue cartelle</small></span>
+        <span class="arrow">›</span>
+      </button>
+      <button id="create" class="choice host">
+        <span class="choice-ico">🎩</span>
+        <span class="choice-txt"><b>Conduci la partita</b><small>Estrai i numeri, scegli cartelle e premi</small></span>
+        <span class="arrow">›</span>
+      </button>
+    </section>
+
+    <section class="how">
+      <div><span>1</span>Il master crea la partita</div>
+      <div><span>2</span>Gli altri inquadrano il QR</div>
+      <div><span>3</span>Si estrae: ambo, terno… tombola!</div>
+    </section>
+    <p class="center muted small">Il telefono del master tiene la partita: lascialo con la pagina aperta.</p>`;
   document.getElementById('join').onclick = () => renderJoin('');
   document.getElementById('create').onclick = () => {
     if (m?.code && !confirm(`La partita ${m.code} verrà chiusa. Continuare?`)) return;
@@ -100,6 +122,14 @@ function renderHome() {
   };
   if (m?.code) document.getElementById('resume').onclick = () => { M.state = m; startMaster(); };
   if (pl?.code) document.getElementById('rejoin').onclick = () => startPlayer(pl.code, pl.name);
+  document.getElementById('balls').onclick = () => {
+    const nums = pick5();
+    document.querySelectorAll('#balls .ball').forEach((b, i) => {
+      b.textContent = nums[i];
+      b.style.animation = 'none'; void b.offsetWidth; b.style.animation = ''; b.style.animationDelay = `${i * 0.12}s`;
+    });
+    vibrate(30);
+  };
 }
 
 // =====================================================================
