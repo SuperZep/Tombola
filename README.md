@@ -2,7 +2,7 @@
 
 Web app per giocare a tombola dai telefoni, senza server né database.
 
-- **Master**: crea la partita, sceglie quanti numeri usare (90 è il classico, da 27 a 999), decide quante cartelle dare a ogni giocatore ed estrae i numeri.
+- **Master**: crea la partita, sceglie quanti numeri usare (90 è il classico), quante righe e quanti numeri ha ogni cartella (classico: 3 righe, 15 numeri), decide quante cartelle dare a ogni giocatore ed estrae i numeri.
 - **Giocatori**: inquadrano il QR (o scrivono il codice), mettono il nome e vedono le loro cartelle; i numeri si segnano da soli e la app annuncia ambo, terno, quaterna, cinquina e tombola.
 
 Il telefono del master fa da server: i giocatori si collegano direttamente a lui (WebRTC con [PeerJS](https://peerjs.com)). Se il master chiude la pagina la partita si ferma; riaprendola con "Riprendi partita" i giocatori si ricollegano da soli.

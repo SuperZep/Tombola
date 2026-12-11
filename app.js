@@ -1,6 +1,6 @@
 import {
   generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
-  PRIZES, MIN_TOTAL, MAX_TOTAL,
+  prizesFor, validateConfig, limits, DEFAULT_LAYOUT,
 } from './src/tombola.js';
 import qrcode from './vendor/qrcode.mjs';
 
@@ -46,18 +46,17 @@ function qrImg(text) {
   return `<img alt="QR per entrare" src="${qr.createDataURL(6, 2)}">`;
 }
 
-const PRIZE_LABEL = { ambo: 'Ambo', terno: 'Terno', quaterna: 'Quaterna', cinquina: 'Cinquina', tombola: 'Tombola' };
-
-function winsList(wins, myId) {
-  const next = PRIZES.find((p) => !wins[p]);
-  return `<ul class="wins">${PRIZES.map((p) => {
-    const w = wins[p];
+// prizes: [{ key, label }] nell'ordine in cui si vincono
+function winsList(wins, prizes, myId) {
+  const next = prizes.find((p) => !wins[p.key]);
+  return `<ul class="wins">${prizes.map((p) => {
+    const w = wins[p.key];
     let who = '<span class="muted">—</span>';
     if (w) {
       const names = [...new Set(w.winners.map((x) => (x.playerId === myId ? 'Tu' : x.name)))];
       who = `${esc(names.join(', '))} <span class="muted small">(col ${w.number})</span>`;
     }
-    return `<li class="${p === next ? 'next' : ''}"><span class="prize">${PRIZE_LABEL[p]}</span><span class="who">${who}</span></li>`;
+    return `<li class="${p === next ? 'next' : ''}"><span class="prize">${esc(p.label)}</span><span class="who">${who}</span></li>`;
   }).join('')}</ul>`;
 }
 
@@ -68,11 +67,11 @@ function cardHtml(card, drawnSet, last, label, tag) {
     return `<span class="n${hit ? ' hit' : ''}${hit && n === last ? ' just' : ''}">${n}</span>`;
   }).join('');
   const got = cardNumbers(card.grid).filter((n) => drawnSet.has(n)).length;
-  return `<div class="card"><div class="head"><span>${esc(label)}</span>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}<span>${got}/15</span></div><div class="grid">${cells}</div></div>`;
+  return `<div class="card"><div class="head"><span>${esc(label)}</span>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}<span>${got}/${cardNumbers(card.grid).length}</span></div><div class="grid">${cells}</div></div>`;
 }
 
-function newPrizes(before, after) {
-  return PRIZES.filter((p) => !before?.[p] && after?.[p]);
+function newPrizes(prizes, before, after) {
+  return prizes.filter((p) => !before?.[p.key] && after?.[p.key]);
 }
 
 // ---------- schermata iniziale ----------
@@ -113,8 +112,13 @@ function renderCreate() {
     <h1>Nuova partita</h1>
     <div class="panel">
       <label for="total">Quanti numeri in tutto?</label>
-      <input id="total" type="number" inputmode="numeric" min="${MIN_TOTAL}" max="${MAX_TOTAL}" value="90">
-      <p class="muted small">90 è la tombola classica. Puoi scegliere da ${MIN_TOTAL} a ${MAX_TOTAL}.</p>
+      <input id="total" type="number" inputmode="numeric" value="90">
+      <label for="rows">Righe di ogni cartella</label>
+      <input id="rows" type="number" inputmode="numeric" min="1" max="6" value="${DEFAULT_LAYOUT.rows}">
+      <label for="per">Numeri in ogni cartella</label>
+      <input id="per" type="number" inputmode="numeric" value="${DEFAULT_LAYOUT.perCard}">
+      <p class="muted small" id="hint"></p>
+      <p class="muted small">La tombola classica è 90 numeri, 3 righe, 15 numeri per cartella. Le cartelle hanno sempre 9 colonne.</p>
       <label for="def">Cartelle per ogni giocatore che entra</label>
       <input id="def" type="number" inputmode="numeric" min="0" max="20" value="1">
       <p class="muted small">Poi puoi cambiarle per ciascuno prima di iniziare a estrarre.</p>
@@ -122,20 +126,37 @@ function renderCreate() {
       <button id="back" class="ghost">Indietro</button>
     </div>`;
   document.getElementById('back').onclick = renderHome;
+  const val = (id) => Number(document.getElementById(id).value);
+  const hint = () => {
+    const rows = val('rows');
+    const el = document.getElementById('hint');
+    if (!Number.isInteger(rows) || rows < 1 || rows > 6) { el.textContent = 'Le righe vanno da 1 a 6.'; return; }
+    const L = limits(rows);
+    let txt = `Con ${rows} ${rows === 1 ? 'riga' : 'righe'}: da ${L.perCard[0]} a ${L.perCard[1]} numeri per cartella, totale da ${L.total[0]} a ${L.total[1]}.`;
+    try {
+      validateConfig({ total: val('total'), rows, perCard: val('per') });
+      txt += ` Premi: ${prizesFor({ rows, perCard: val('per') }).map((p) => p.label).join(', ')}.`;
+    } catch { /* il messaggio d'errore arriva su Crea */ }
+    el.textContent = txt;
+  };
+  ['total', 'rows', 'per'].forEach((id) => { document.getElementById(id).oninput = hint; });
+  hint();
   document.getElementById('go').onclick = () => {
-    const total = Number(document.getElementById('total').value);
-    const def = Math.max(0, Math.min(20, Math.floor(Number(document.getElementById('def').value) || 0)));
-    if (!Number.isInteger(total) || total < MIN_TOTAL || total > MAX_TOTAL) {
-      toast(`Scegli un numero tra ${MIN_TOTAL} e ${MAX_TOTAL}`);
-      return;
-    }
-    M.state = { code: randomCode(5), total, defaultCards: def, players: [], cards: [], drawn: [], created: Date.now() };
+    const total = val('total');
+    const rows = val('rows');
+    const perCard = val('per');
+    const def = Math.max(0, Math.min(20, Math.floor(val('def') || 0)));
+    try { validateConfig({ total, rows, perCard }); } catch (e) { toast(e.message, 5000); return; }
+    M.state = { code: randomCode(5), total, rows, perCard, defaultCards: def, players: [], cards: [], drawn: [], created: Date.now() };
     saveMaster();
     startMaster();
   };
 }
 
 function saveMaster() { save(MASTER_KEY, M.state); }
+const layoutOf = (st) => ({ rows: st.rows ?? DEFAULT_LAYOUT.rows, perCard: st.perCard ?? DEFAULT_LAYOUT.perCard });
+const masterPrizes = () => prizesFor(layoutOf(M.state));
+const publicPrizes = (prizes) => prizes.map(({ key, label }) => ({ key, label }));
 
 function startMaster() {
   history.replaceState(null, '', location.pathname);
@@ -204,7 +225,8 @@ function handleMasterConn(conn) {
 
 function addCards(playerId, n) {
   const st = M.state;
-  const grids = generateCards(n, st.total, st.cards.map((c) => c.grid));
+  let grids;
+  try { grids = generateCards(n, st.total, st.cards.map((c) => c.grid), layoutOf(st)); } catch (e) { toast(e.message, 5000); return false; }
   for (const grid of grids) st.cards.push({ id: uid(), playerId, grid, since: st.drawn.length });
 }
 
@@ -218,11 +240,12 @@ function removeCard(playerId) {
 function computeWinsPublic() {
   const st = M.state;
   const names = Object.fromEntries(st.players.map((p) => [p.id, p.name]));
-  const raw = computeWins(st.cards, st.drawn);
+  const prizes = masterPrizes();
+  const raw = computeWins(st.cards, st.drawn, prizes);
   const out = {};
-  for (const p of PRIZES) {
-    const w = raw[p];
-    out[p] = w && { number: w.number, atDraw: w.atDraw, winners: w.winners.map((x) => ({ ...x, name: names[x.playerId] ?? '?' })) };
+  for (const { key } of prizes) {
+    const w = raw[key];
+    out[key] = w && { number: w.number, atDraw: w.atDraw, winners: w.winners.map((x) => ({ ...x, name: names[x.playerId] ?? '?' })) };
   }
   return out;
 }
@@ -232,6 +255,7 @@ function statePayload(pid, wins) {
   return {
     t: 'state',
     total: st.total,
+    prizes: publicPrizes(masterPrizes()),
     drawn: st.drawn,
     cards: st.cards.filter((c) => c.playerId === pid).map((c) => ({ id: c.id, grid: c.grid })),
     wins,
@@ -265,11 +289,11 @@ function masterDraw() {
   st.drawn.push(n);
   saveMaster();
   const wins = broadcast();
-  const fresh = newPrizes(M.last, wins);
+  const fresh = newPrizes(masterPrizes(), M.last, wins);
   M.last = wins;
   let say = String(n);
   if (fresh.length) {
-    const msg = fresh.map((p) => `${PRIZE_LABEL[p]}: ${[...new Set(wins[p].winners.map((w) => w.name))].join(', ')}`).join(' · ');
+    const msg = fresh.map((p) => `${p.label}: ${[...new Set(wins[p.key].winners.map((w) => w.name))].join(', ')}`).join(' · ');
     toast(msg, 6000);
     vibrate([100, 60, 100]);
     say += '. ' + msg;
@@ -320,7 +344,8 @@ function renderMaster() {
   const last = st.drawn[st.drawn.length - 1];
   const drawnSet = new Set(st.drawn);
   const wins = M.last ?? computeWinsPublic();
-  const next = nextPrize(wins);
+  const prizes = masterPrizes();
+  const next = nextPrize(wins, prizes);
   const url = joinUrl(st.code);
   const cardCount = (pid) => st.cards.filter((c) => c.playerId === pid).length;
   const done = st.drawn.length >= st.total;
@@ -359,13 +384,14 @@ function renderMaster() {
     <div class="panel">
       <div class="row spread"><h2 style="margin:0">Giocatori (${st.players.length})</h2>
         <span class="muted small">${st.cards.length} cartelle</span></div>
+      <p class="muted small" style="margin:4px 0 0">${st.total} numeri · cartelle da ${layoutOf(st).perCard} numeri su ${layoutOf(st).rows} ${layoutOf(st).rows === 1 ? 'riga' : 'righe'}</p>
       ${players}
     </div>
 
     <div class="panel">
       <div class="last">
         ${last ? `<div class="num">${last}</div>` : '<div class="num empty">nessun numero</div>'}
-        <div class="muted small" style="margin-top:6px">${st.drawn.length} / ${st.total} estratti${next ? ` · si gioca per <b>${PRIZE_LABEL[next]}</b>` : ' · partita finita'}</div>
+        <div class="muted small" style="margin-top:6px">${st.drawn.length} / ${st.total} estratti${next ? ` · si gioca per <b>${esc(next.label)}</b>` : ' · partita finita'}</div>
       </div>
       <button id="draw" class="big" ${done || !st.cards.length ? 'disabled' : ''}>${started ? 'Estrai' : 'Inizia: estrai il primo numero'}</button>
       ${!st.cards.length ? '<p class="muted small center">Serve almeno una cartella per iniziare.</p>' : ''}
@@ -375,7 +401,7 @@ function renderMaster() {
       </div>
     </div>
 
-    <div class="panel"><h2 style="margin-top:0">Vincite</h2>${winsList(wins)}</div>
+    <div class="panel"><h2 style="margin-top:0">Vincite</h2>${winsList(wins, prizes)}</div>
 
     <div class="panel"><h2 style="margin-top:0">Tabellone</h2><div class="board">${board}</div></div>
 
@@ -517,10 +543,10 @@ function handlePlayerMsg(msg) {
       if (mine) vibrate(150);
     }
     if (prev) {
-      for (const p of newPrizes(prev.wins, msg.wins)) {
-        const me = msg.wins[p].winners.some((w) => w.playerId === P.playerId);
-        if (me) { toast(`🎉 Hai fatto ${PRIZE_LABEL[p]}!`, 6000); vibrate([200, 80, 200, 80, 400]); }
-        else toast(`${PRIZE_LABEL[p]}: ${[...new Set(msg.wins[p].winners.map((w) => w.name))].join(', ')}`, 5000);
+      for (const p of newPrizes(msg.prizes, prev.wins, msg.wins)) {
+        const me = msg.wins[p.key].winners.some((w) => w.playerId === P.playerId);
+        if (me) { toast(`🎉 Hai fatto ${p.label}!`, 6000); vibrate([200, 80, 200, 80, 400]); }
+        else toast(`${p.label}: ${[...new Set(msg.wins[p.key].winners.map((w) => w.name))].join(', ')}`, 5000);
       }
     }
     renderPlayer();
@@ -554,7 +580,7 @@ function renderPlayer() {
     app.innerHTML = `
       <h1>Partita chiusa</h1>
       <div class="panel"><p>Il master ha chiuso la partita. Grazie per aver giocato!</p>
-      ${s ? winsList(s.wins, P.playerId) : ''}
+      ${s ? winsList(s.wins, s.prizes, P.playerId) : ''}
       <button id="home" class="big">Torna all'inizio</button></div>`;
     document.getElementById('home').onclick = () => { history.replaceState(null, '', location.pathname); P.session = null; renderHome(); };
     return;
@@ -578,23 +604,23 @@ function renderPlayer() {
   const drawnSet = new Set(s.drawn);
   const last = s.drawn[s.drawn.length - 1];
   const recent = s.drawn.slice(-8, -1).reverse();
-  const next = nextPrize(s.wins);
+  const next = nextPrize(s.wins, s.prizes);
   const cardTags = {};
-  for (const p of PRIZES) for (const w of s.wins[p]?.winners ?? []) if (w.playerId === P.playerId) cardTags[w.cardId] = PRIZE_LABEL[p];
+  for (const p of s.prizes) for (const w of s.wins[p.key]?.winners ?? []) if (w.playerId === P.playerId) cardTags[w.cardId] = p.label;
 
-  const myWins = PRIZES.filter((p) => s.wins[p]?.winners.some((w) => w.playerId === P.playerId));
+  const myWins = s.prizes.filter((p) => s.wins[p.key]?.winners.some((w) => w.playerId === P.playerId));
 
   app.innerHTML = `${head}
     <div class="last">
       ${last ? `<div class="num">${last}</div>` : '<div class="num empty">in attesa</div>'}
-      <div class="muted small" style="margin-top:6px">${s.drawn.length} / ${s.total} estratti${next ? ` · si gioca per <b>${PRIZE_LABEL[next]}</b>` : ' · partita finita'}</div>
+      <div class="muted small" style="margin-top:6px">${s.drawn.length} / ${s.total} estratti${next ? ` · si gioca per <b>${esc(next.label)}</b>` : ' · partita finita'}</div>
       ${recent.length ? `<div class="recent">${recent.map((n) => `<span>${n}</span>`).join('')}</div>` : ''}
     </div>
-    ${myWins.length ? `<div class="banner">🎉 Hai vinto: ${myWins.map((p) => PRIZE_LABEL[p]).join(', ')}</div>` : ''}
+    ${myWins.length ? `<div class="banner">🎉 Hai vinto: ${myWins.map((p) => esc(p.label)).join(', ')}</div>` : ''}
     ${s.cards.length
       ? s.cards.map((c, i) => cardHtml(c, drawnSet, last, `Cartella ${i + 1}`, cardTags[c.id])).join('')
       : '<div class="panel center"><p>Sei dentro! Aspetta che il master ti dia le cartelle.</p></div>'}
-    <div class="panel"><h2 style="margin-top:0">Vincite</h2>${winsList(s.wins, P.playerId)}</div>
+    <div class="panel"><h2 style="margin-top:0">Vincite</h2>${winsList(s.wins, s.prizes, P.playerId)}</div>
     <p class="center"><button id="leave" class="ghost">Esci dalla partita</button></p>`;
   document.getElementById('leave').onclick = playerLeave;
 }

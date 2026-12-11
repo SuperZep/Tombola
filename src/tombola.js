@@ -1,13 +1,13 @@
-// Logica di base della tombola: cartelle per N numeri, estrazione, vincite.
+// Logica di base della tombola: cartelle configurabili, estrazione, vincite.
 // Modulo ES senza dipendenze: funziona nel browser e in Node.
 
-export const ROWS = 3;
 export const COLS = 9;
-export const PER_ROW = 5;
-export const PER_CARD = ROWS * PER_ROW; // 15
-export const MIN_TOTAL = 27; // ogni colonna deve avere almeno 3 numeri
+export const MIN_ROWS = 1;
+export const MAX_ROWS = 6;
 export const MAX_TOTAL = 999;
-export const PRIZES = ['ambo', 'terno', 'quaterna', 'cinquina', 'tombola'];
+export const DEFAULT_LAYOUT = Object.freeze({ rows: 3, perCard: 15 });
+
+const ROW_PRIZE_NAMES = ['', '', 'Ambo', 'Terno', 'Quaterna', 'Cinquina', 'Sestina', 'Settina', 'Ottina', 'Novina'];
 
 function randInt(max) {
   // intero casuale in [0, max)
@@ -29,16 +29,35 @@ function shuffle(arr) {
   return arr;
 }
 
-export function validateTotal(total) {
-  if (!Number.isInteger(total) || total < MIN_TOTAL || total > MAX_TOTAL) {
-    throw new RangeError(`Il totale dei numeri deve essere un intero tra ${MIN_TOTAL} e ${MAX_TOTAL}`);
-  }
+// Limiti per le impostazioni: righe 1-6, numeri per cartella tra righe e 9×righe,
+// totale almeno 9×righe (ogni colonna deve poter riempire tutte le righe).
+export function limits(rows = DEFAULT_LAYOUT.rows) {
+  return {
+    rows: [MIN_ROWS, MAX_ROWS],
+    perCard: [rows, COLS * rows],
+    total: [COLS * rows, MAX_TOTAL],
+  };
+}
+
+export function validateConfig({ total, rows = DEFAULT_LAYOUT.rows, perCard = DEFAULT_LAYOUT.perCard }) {
+  const ok = (v, [lo, hi]) => Number.isInteger(v) && v >= lo && v <= hi;
+  if (!ok(rows, [MIN_ROWS, MAX_ROWS])) throw new RangeError(`Le righe devono essere tra ${MIN_ROWS} e ${MAX_ROWS}`);
+  const L = limits(rows);
+  if (!ok(perCard, L.perCard)) throw new RangeError(`Con ${rows} righe i numeri per cartella devono essere tra ${L.perCard[0]} e ${L.perCard[1]}`);
+  if (!ok(total, L.total)) throw new RangeError(`Con ${rows} righe il totale dei numeri deve essere tra ${L.total[0]} e ${L.total[1]}`);
+}
+
+// Quanti numeri in ogni riga: il più possibile uguali (es. 15 su 3 righe = 5,5,5;
+// 14 su 3 righe = 5,5,4).
+export function rowSizes(rows, perCard) {
+  const base = Math.floor(perCard / rows);
+  const extra = perCard % rows;
+  return Array.from({ length: rows }, (_, r) => base + (r < extra ? 1 : 0));
 }
 
 // Divide 1..total in 9 intervalli contigui, uno per colonna.
 // Con 90 si ottiene lo schema classico: 1-9, 10-19, ..., 80-90.
 export function columnRanges(total) {
-  validateTotal(total);
   if (total === 90) {
     return Array.from({ length: COLS }, (_, c) =>
       c === 0 ? [1, 9] : c === 8 ? [80, 90] : [c * 10, c * 10 + 9]);
@@ -53,47 +72,51 @@ export function columnRanges(total) {
   return ranges;
 }
 
-function columnCounts() {
-  // ogni colonna ha 1..3 numeri, totale 15
-  const counts = new Array(COLS).fill(1);
-  let left = PER_CARD - COLS;
+function columnCounts(rows, perCard) {
+  // ogni colonna ha da 0 a `rows` numeri; se i numeri sono almeno 9, almeno 1 per colonna
+  const min = perCard >= COLS ? 1 : 0;
+  const counts = new Array(COLS).fill(min);
+  let left = perCard - min * COLS;
   while (left > 0) {
     const c = randInt(COLS);
-    if (counts[c] < ROWS) { counts[c]++; left--; }
+    if (counts[c] < rows) { counts[c]++; left--; }
   }
   return counts;
 }
 
-function placeRows(counts) {
+function placeRows(counts, sizes) {
   // sceglie, per ogni colonna, in quali righe stanno i suoi numeri,
-  // in modo che ogni riga abbia esattamente 5 numeri
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const free = new Array(ROWS).fill(PER_ROW);
+  // rispettando quanti numeri deve avere ogni riga
+  const rows = sizes.length;
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const free = shuffle([...sizes]);
     const layout = new Array(COLS);
     const order = shuffle([...Array(COLS).keys()]).sort((a, b) => counts[b] - counts[a]);
     let ok = true;
     for (const c of order) {
-      const rows = shuffle([0, 1, 2]).sort((a, b) => free[b] - free[a]).slice(0, counts[c]);
-      if (rows.some((r) => free[r] === 0)) { ok = false; break; }
-      rows.forEach((r) => free[r]--);
-      layout[c] = rows.sort((a, b) => a - b);
+      const pick = shuffle([...Array(rows).keys()]).sort((a, b) => free[b] - free[a]).slice(0, counts[c]);
+      if (pick.some((r) => free[r] === 0)) { ok = false; break; }
+      pick.forEach((r) => free[r]--);
+      layout[c] = pick.sort((a, b) => a - b);
     }
     if (ok && free.every((f) => f === 0)) return layout;
   }
   throw new Error('Impossibile disporre la cartella');
 }
 
-// Una cartella è una griglia 3x9: numero oppure null nelle caselle vuote.
-export function generateCard(total = 90) {
+// Una cartella è una griglia righe×9: numero oppure null nelle caselle vuote.
+export function generateCard(total = 90, layout = DEFAULT_LAYOUT) {
+  const { rows, perCard } = { ...DEFAULT_LAYOUT, ...layout };
+  validateConfig({ total, rows, perCard });
   const ranges = columnRanges(total);
-  const counts = columnCounts();
-  const layout = placeRows(counts);
-  const grid = Array.from({ length: ROWS }, () => new Array(COLS).fill(null));
+  const counts = columnCounts(rows, perCard);
+  const place = placeRows(counts, rowSizes(rows, perCard));
+  const grid = Array.from({ length: rows }, () => new Array(COLS).fill(null));
   for (let c = 0; c < COLS; c++) {
     const [lo, hi] = ranges[c];
     const pool = shuffle(Array.from({ length: hi - lo + 1 }, (_, i) => lo + i));
     const nums = pool.slice(0, counts[c]).sort((a, b) => a - b);
-    layout[c].forEach((r, i) => { grid[r][c] = nums[i]; });
+    place[c].forEach((r, i) => { grid[r][c] = nums[i]; });
   }
   return grid;
 }
@@ -107,13 +130,13 @@ function cardKey(grid) {
 }
 
 // Genera `count` cartelle tutte diverse tra loro (e da quelle in `existing`).
-export function generateCards(count, total = 90, existing = []) {
+export function generateCards(count, total = 90, existing = [], layout = DEFAULT_LAYOUT) {
   const seen = new Set(existing.map(cardKey));
   const cards = [];
   let guard = 0;
   while (cards.length < count) {
-    if (++guard > count * 100 + 1000) throw new Error('Troppe cartelle richieste');
-    const card = generateCard(total);
+    if (++guard > count * 100 + 1000) throw new Error('Non riesco a creare altre cartelle tutte diverse: aumenta i numeri o le caselle');
+    const card = generateCard(total, layout);
     const key = cardKey(card);
     if (!seen.has(key)) { seen.add(key); cards.push(card); }
   }
@@ -129,21 +152,36 @@ export function drawNumber(total, drawn) {
   return remaining[randInt(remaining.length)];
 }
 
-// Miglior risultato di una cartella: 0..5 = massimo numeri usciti su una riga,
-// 6 = tombola (tutti e 15).
-function cardScore(grid, drawnSet) {
+// Premi in ordine: per riga da 2 fino alla riga più lunga (ambo, terno, ...),
+// poi tombola = tutti i numeri della cartella.
+// Ogni premio: { key, label, row } (numeri su una riga) oppure { key: 'tombola', all: true }.
+export function prizesFor(layout = DEFAULT_LAYOUT) {
+  const { rows, perCard } = { ...DEFAULT_LAYOUT, ...layout };
+  const longest = Math.max(...rowSizes(rows, perCard));
+  const out = [];
+  for (let k = 2; k <= longest && k < perCard; k++) {
+    out.push({ key: `r${k}`, label: ROW_PRIZE_NAMES[k] || `${k} in riga`, row: k });
+  }
+  out.push({ key: 'tombola', label: 'Tombola', all: true });
+  return out;
+}
+
+function cardStats(grid, drawnSet) {
   let best = 0;
   let all = 0;
+  let size = 0;
   for (const row of grid) {
     let hit = 0;
-    for (const n of row) if (n !== null && drawnSet.has(n)) hit++;
+    for (const n of row) {
+      if (n === null) continue;
+      size++;
+      if (drawnSet.has(n)) hit++;
+    }
     best = Math.max(best, hit);
     all += hit;
   }
-  return all === PER_CARD ? 6 : best;
+  return { best, full: all === size };
 }
-
-const PRIZE_SCORE = { ambo: 2, terno: 3, quaterna: 4, cinquina: 5, tombola: 6 };
 
 // Ricalcola le vincite seguendo l'ordine di estrazione.
 // cards: [{ id, playerId, grid, since? }]
@@ -151,26 +189,26 @@ const PRIZE_SCORE = { ambo: 2, terno: 3, quaterna: 4, cinquina: 5, tombola: 6 };
 // una cartella arrivata a partita iniziata concorre solo dalle estrazioni successive.
 // Ogni premio va a tutte le cartelle che lo raggiungono per prime,
 // alla stessa estrazione (premio condiviso in caso di pari merito).
-// Restituisce { ambo: { atDraw, number, winners: [{cardId, playerId}] } | null, ... }
-export function computeWins(cards, drawn) {
-  const result = Object.fromEntries(PRIZES.map((p) => [p, null]));
+// Restituisce { [key]: { atDraw, number, winners: [{cardId, playerId}] } | null }
+export function computeWins(cards, drawn, prizes = prizesFor()) {
+  const result = Object.fromEntries(prizes.map((p) => [p.key, null]));
   const drawnSet = new Set();
   for (let i = 0; i < drawn.length; i++) {
     drawnSet.add(drawn[i]);
-    const pending = PRIZES.filter((p) => result[p] === null);
+    const pending = prizes.filter((p) => result[p.key] === null);
     if (pending.length === 0) break;
-    const scores = cards.map((c) => ((c.since ?? 0) <= i ? cardScore(c.grid, drawnSet) : -1));
+    const stats = cards.map((c) => ((c.since ?? 0) <= i ? cardStats(c.grid, drawnSet) : null));
     for (const p of pending) {
       const winners = cards
-        .filter((_, k) => scores[k] >= PRIZE_SCORE[p])
+        .filter((_, k) => stats[k] && (p.all ? stats[k].full : stats[k].best >= p.row))
         .map((c) => ({ cardId: c.id, playerId: c.playerId }));
-      if (winners.length) result[p] = { atDraw: i + 1, number: drawn[i], winners };
+      if (winners.length) result[p.key] = { atDraw: i + 1, number: drawn[i], winners };
     }
   }
   return result;
 }
 
-// Il prossimo premio ancora da assegnare (per mostrarlo al master), o null.
-export function nextPrize(wins) {
-  return PRIZES.find((p) => wins[p] === null) ?? null;
+// Il prossimo premio ancora da assegnare, o null.
+export function nextPrize(wins, prizes = prizesFor()) {
+  return prizes.find((p) => !wins[p.key]) ?? null;
 }

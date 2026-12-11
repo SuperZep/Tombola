@@ -2,25 +2,23 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   columnRanges, generateCard, generateCards, cardNumbers, drawNumber,
-  computeWins, nextPrize, validateTotal, ROWS, COLS, PER_ROW,
+  computeWins, nextPrize, validateConfig, prizesFor, rowSizes, COLS,
 } from '../src/tombola.js';
 
-function checkCard(grid, total) {
+function checkCard(grid, total, rows = 3, perCard = 15) {
   const ranges = columnRanges(total);
-  assert.equal(grid.length, ROWS);
-  for (const row of grid) {
-    assert.equal(row.length, COLS);
-    assert.equal(row.filter((n) => n !== null).length, PER_ROW);
-  }
+  assert.equal(grid.length, rows);
+  const sizes = grid.map((row) => { assert.equal(row.length, COLS); return row.filter((n) => n !== null).length; });
+  assert.deepEqual([...sizes].sort(), [...rowSizes(rows, perCard)].sort());
   for (let c = 0; c < COLS; c++) {
     const col = grid.map((r) => r[c]).filter((n) => n !== null);
-    assert.ok(col.length >= 1 && col.length <= 3, 'colonna con 1-3 numeri');
+    assert.ok(col.length >= (perCard >= COLS ? 1 : 0) && col.length <= rows, 'colonna con numeri giusti');
     for (let i = 1; i < col.length; i++) assert.ok(col[i - 1] < col[i], 'colonna ordinata');
     for (const n of col) assert.ok(n >= ranges[c][0] && n <= ranges[c][1], 'numero nel suo intervallo');
   }
   const nums = cardNumbers(grid);
-  assert.equal(nums.length, 15);
-  assert.equal(new Set(nums).size, 15);
+  assert.equal(nums.length, perCard);
+  assert.equal(new Set(nums).size, perCard);
 }
 
 test('intervalli classici con 90', () => {
@@ -40,10 +38,31 @@ test('intervalli coprono 1..N senza buchi', () => {
   }
 });
 
-test('totale non valido', () => {
-  assert.throws(() => validateTotal(10), RangeError);
-  assert.throws(() => validateTotal(1000), RangeError);
-  assert.throws(() => validateTotal(50.5), RangeError);
+test('impostazioni non valide', () => {
+  assert.throws(() => validateConfig({ total: 10 }), RangeError);
+  assert.throws(() => validateConfig({ total: 1000 }), RangeError);
+  assert.throws(() => validateConfig({ total: 50.5 }), RangeError);
+  assert.throws(() => validateConfig({ total: 90, rows: 7, perCard: 20 }), RangeError);
+  assert.throws(() => validateConfig({ total: 90, rows: 3, perCard: 28 }), RangeError);
+  assert.throws(() => validateConfig({ total: 40, rows: 5, perCard: 20 }), RangeError);
+  validateConfig({ total: 90, rows: 1, perCard: 5 });
+  validateConfig({ total: 54, rows: 6, perCard: 54 });
+});
+
+test('cartelle con righe e numeri a scelta', () => {
+  const cases = [[90, 1, 5], [90, 2, 10], [90, 3, 14], [90, 3, 27], [90, 4, 20], [90, 5, 22], [90, 6, 30], [54, 6, 54], [120, 4, 7], [90, 3, 3]];
+  for (const [total, rows, perCard] of cases) {
+    for (let i = 0; i < 200; i++) checkCard(generateCard(total, { rows, perCard }), total, rows, perCard);
+  }
+});
+
+test('premi adattati alla cartella', () => {
+  const keys = (l) => prizesFor(l).map((p) => p.label);
+  assert.deepEqual(keys({ rows: 3, perCard: 15 }), ['Ambo', 'Terno', 'Quaterna', 'Cinquina', 'Tombola']);
+  assert.deepEqual(keys({ rows: 3, perCard: 9 }), ['Ambo', 'Terno', 'Tombola']);
+  assert.deepEqual(keys({ rows: 2, perCard: 14 }), ['Ambo', 'Terno', 'Quaterna', 'Cinquina', 'Sestina', 'Settina', 'Tombola']);
+  assert.deepEqual(keys({ rows: 1, perCard: 5 }), ['Ambo', 'Terno', 'Quaterna', 'Tombola']);
+  assert.deepEqual(keys({ rows: 3, perCard: 3 }), ['Tombola']);
 });
 
 test('cartelle valide per vari totali', () => {
@@ -82,24 +101,24 @@ test('vincite in ordine e pari merito', () => {
   checkCard(a.grid, 90); checkCard(b.grid, 90);
 
   let w = computeWins([a, b], [1, 3, 20]);
-  assert.equal(w.ambo.atDraw, 3);
-  assert.deepEqual(w.ambo.winners, [{ cardId: 'A', playerId: 'p1' }]);
-  assert.equal(nextPrize(w), 'terno');
+  assert.equal(w.r2.atDraw, 3);
+  assert.deepEqual(w.r2.winners, [{ cardId: 'A', playerId: 'p1' }]);
+  assert.equal(nextPrize(w).label, 'Terno');
 
   // pari merito sul terno
   w = computeWins([a, b], [1, 20, 3, 13, 40, 33]);
-  assert.equal(w.ambo.atDraw, 2);
-  assert.equal(w.terno.atDraw, 5);
-  assert.deepEqual(w.terno.winners.map((x) => x.cardId), ['A']);
+  assert.equal(w.r2.atDraw, 2);
+  assert.equal(w.r3.atDraw, 5);
+  assert.deepEqual(w.r3.winners.map((x) => x.cardId), ['A']);
   w = computeWins([a, b], [1, 20, 3, 13, 9, 40]);
-  assert.deepEqual(w.terno.winners.map((x) => x.cardId), ['A']);
+  assert.deepEqual(w.r3.winners.map((x) => x.cardId), ['A']);
   w = computeWins([a, b], [1, 20, 3, 13, 33, 40]);
-  assert.deepEqual(w.terno.winners.map((x) => x.cardId), ['B']);
+  assert.deepEqual(w.r3.winners.map((x) => x.cardId), ['B']);
 
   // cinquina e tombola
   const all = cardNumbers(a.grid);
   w = computeWins([a, b], all);
-  assert.equal(w.cinquina.winners[0].cardId, 'A');
+  assert.equal(w.r5.winners[0].cardId, 'A');
   assert.equal(w.tombola.atDraw, 15);
   assert.equal(nextPrize(w), null);
 });
@@ -117,11 +136,11 @@ test('pari merito alla stessa estrazione', () => {
   ];
   // l'1 è in entrambe le prime righe; il 20 dà ambo ad A, il 13 a B
   let w = computeWins([{ id: 'A', playerId: 'p', grid: g1 }, { id: 'B', playerId: 'q', grid: g2 }], [1, 20]);
-  assert.deepEqual(w.ambo.winners.map((x) => x.cardId), ['A']);
+  assert.deepEqual(w.r2.winners.map((x) => x.cardId), ['A']);
   const g3 = g2.map((r) => r.map((n) => (n === 13 ? null : n)));
   g3[0][2] = 20; // ora anche B ha 1 e 20 sulla prima riga
   w = computeWins([{ id: 'A', playerId: 'p', grid: g1 }, { id: 'B', playerId: 'q', grid: g3 }], [1, 20]);
-  assert.deepEqual(w.ambo.winners.map((x) => x.cardId), ['A', 'B']);
+  assert.deepEqual(w.r2.winners.map((x) => x.cardId), ['A', 'B']);
 });
 
 test('cartella data a partita iniziata non vince in modo retroattivo', () => {
@@ -139,7 +158,7 @@ test('cartella data a partita iniziata non vince in modo retroattivo', () => {
   const late = { id: 'L', playerId: 'l', grid: g, since: 3 };
   // con 1, 20 la cartella L avrebbe ambo alla 2ª estrazione, ma arriva dopo la 3ª
   let w = computeWins([early, late], [1, 20, 9, 3, 13]);
-  assert.equal(w.ambo.atDraw, 4);
-  assert.deepEqual(w.ambo.winners.map((x) => x.cardId), ['L']);
-  assert.equal(w.terno, null);
+  assert.equal(w.r2.atDraw, 4);
+  assert.deepEqual(w.r2.winners.map((x) => x.cardId), ['L']);
+  assert.equal(w.r3, null);
 });
