@@ -1,7 +1,7 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT,
-} from './src/tombola.js?v=5';
+} from './src/tombola.js?v=6';
 import qrcode from './vendor/qrcode.mjs';
 
 const PEER_PREFIX = 'tombola-gm-';
@@ -72,6 +72,105 @@ function cardHtml(card, drawnSet, last, label, tag) {
 
 function newPrizes(prizes, before, after) {
   return prizes.filter((p) => !before?.[p.key] && after?.[p.key]);
+}
+
+// ---------- festa: suono, coriandoli, popup ----------
+let audioCtx = null;
+function unlockAudio() {
+  try {
+    audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch { /* audio non disponibile */ }
+}
+// i browser fanno partire l'audio solo dopo un tocco dell'utente
+['pointerdown', 'keydown', 'touchend'].forEach((ev) => document.addEventListener(ev, unlockAudio, { passive: true }));
+
+function playFanfare(big = false) {
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  const t0 = audioCtx.currentTime + 0.02;
+  const master = audioCtx.createGain();
+  master.gain.value = 0.22;
+  master.connect(audioCtx.destination);
+  const note = (freq, start, dur, type = 'triangle', vol = 1) => {
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t0 + start);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + start + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur);
+    o.connect(g); g.connect(master);
+    o.start(t0 + start); o.stop(t0 + start + dur + 0.05);
+  };
+  // ta-ta-ta-taaa! (do-mi-sol-do), più lunga per la tombola
+  const seq = big
+    ? [[523, 0, .14], [659, .14, .14], [784, .28, .14], [1047, .42, .3], [784, .72, .12], [1047, .84, .7]]
+    : [[523, 0, .12], [659, .12, .12], [784, .24, .12], [1047, .36, .55]];
+  for (const [f, st, d] of seq) { note(f, st, d); note(f * 2, st, d, 'sine', .35); }
+  const end = seq[seq.length - 1];
+  [523, 659, 784].forEach((f) => note(f, end[1], end[2] + .1, 'sawtooth', .12));
+  // scintillio
+  for (let i = 0; i < (big ? 14 : 8); i++) note(1800 + Math.random() * 1600, .4 + i * .05, .12, 'sine', .25);
+}
+
+function confetti(amount = 140) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const cv = document.createElement('canvas');
+  cv.className = 'confetti';
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = innerWidth, H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  document.body.appendChild(cv);
+  const ctx = cv.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const colors = ['#b3261e', '#f2c14e', '#2e7d32', '#ffffff', '#e86a5c', '#6c8fe0', '#b672d6'];
+  const parts = Array.from({ length: amount }, (_, i) => {
+    const fromLeft = i % 2 === 0;
+    return {
+      x: fromLeft ? -10 : W + 10, y: H * (0.55 + Math.random() * 0.3),
+      vx: (fromLeft ? 1 : -1) * (4 + Math.random() * 7), vy: -(9 + Math.random() * 9),
+      w: 6 + Math.random() * 6, h: 8 + Math.random() * 8, r: Math.random() * 6.28, vr: (Math.random() - .5) * .4,
+      c: colors[i % colors.length], round: Math.random() < .25,
+    };
+  });
+  const start = performance.now();
+  const frame = (now) => {
+    const t = now - start;
+    ctx.clearRect(0, 0, W, H);
+    for (const p of parts) {
+      p.vy += 0.28; p.vx *= 0.985; p.vy *= 0.985;
+      p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      ctx.save();
+      ctx.globalAlpha = t > 2600 ? Math.max(0, 1 - (t - 2600) / 900) : 1;
+      ctx.translate(p.x, p.y); ctx.rotate(p.r);
+      ctx.fillStyle = p.c;
+      if (p.round) { ctx.beginPath(); ctx.arc(0, 0, p.w / 2, 0, 6.28); ctx.fill(); }
+      else ctx.fillRect(-p.w / 2, -p.h / 4, p.w, p.h / 2 * (0.4 + Math.abs(Math.cos(p.r))));
+      ctx.restore();
+    }
+    if (t < 3500) requestAnimationFrame(frame); else cv.remove();
+  };
+  requestAnimationFrame(frame);
+}
+
+function celebrate({ big = false, mine = false } = {}) {
+  playFanfare(big);
+  confetti(big ? 260 : mine ? 200 : 120);
+  if (big) setTimeout(() => confetti(200), 700);
+}
+
+const popupQueue = [];
+function showPopup(html) {
+  popupQueue.push(html);
+  if (popupQueue.length === 1) openNextPopup();
+}
+function openNextPopup() {
+  const html = popupQueue[0];
+  if (!html) return;
+  const el = document.createElement('div');
+  el.className = 'popup-back';
+  el.innerHTML = `<div class="popup" role="dialog" aria-modal="true">${html}<button class="big" id="popup-ok">Evviva!</button></div>`;
+  document.body.appendChild(el);
+  el.querySelector('#popup-ok').onclick = () => { el.remove(); popupQueue.shift(); openNextPopup(); };
 }
 
 // ---------- schermata iniziale ----------
@@ -347,12 +446,21 @@ function masterDraw() {
   M.last = wins;
   let say = String(n);
   if (fresh.length) {
-    const msg = fresh.map((p) => `${p.label}: ${[...new Set(wins[p.key].winners.map((w) => w.name))].join(', ')}`).join(' · ');
-    toast(msg, 6000);
+    const names = (p) => [...new Set(wins[p.key].winners.map((w) => w.name))];
+    const msg = fresh.map((p) => `${p.label}: ${names(p).join(', ')}`).join(' · ');
     vibrate([100, 60, 100]);
     say += '. ' + msg;
-  }
-  speak(say);
+    const big = fresh.some((p) => p.all);
+    celebrate({ big });
+    for (const p of fresh) {
+      const who = names(p);
+      showPopup(`<div class="popup-emoji">${p.all ? '🏆' : '🎉'}</div>
+        <div class="popup-prize">${esc(p.label)}!</div>
+        <div class="popup-names">${who.map((n) => `<span>${esc(n)}</span>`).join('')}</div>
+        <div class="muted small">con il numero <b>${n}</b>${who.length > 1 ? ' · premio condiviso' : ''}</div>`);
+    }
+    setTimeout(() => speak(say), big ? 1700 : 1000);
+  } else speak(say);
   renderMaster();
 }
 
@@ -597,11 +705,15 @@ function handlePlayerMsg(msg) {
       if (mine) vibrate(150);
     }
     if (prev) {
-      for (const p of newPrizes(msg.prizes, prev.wins, msg.wins)) {
+      const fresh = newPrizes(msg.prizes, prev.wins, msg.wins);
+      let mineAny = false;
+      for (const p of fresh) {
         const me = msg.wins[p.key].winners.some((w) => w.playerId === P.playerId);
+        mineAny ||= me;
         if (me) { toast(`🎉 Hai fatto ${p.label}!`, 6000); vibrate([200, 80, 200, 80, 400]); }
         else toast(`${p.label}: ${[...new Set(msg.wins[p.key].winners.map((w) => w.name))].join(', ')}`, 5000);
       }
+      if (fresh.length) celebrate({ big: fresh.some((p) => p.key === 'tombola'), mine: mineAny });
     }
     renderPlayer();
   } else if (msg.t === 'ended') {
