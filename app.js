@@ -1,5 +1,5 @@
 import {
-  generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
+  generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT,
 } from './src/tombola.js';
 import qrcode from './vendor/qrcode.mjs';
@@ -118,6 +118,7 @@ function renderCreate() {
       <label for="per">Numeri in ogni cartella</label>
       <input id="per" type="number" inputmode="numeric" value="${DEFAULT_LAYOUT.perCard}">
       <p class="muted small" id="hint"></p>
+      <div id="preview"></div>
       <p class="muted small">La tombola classica è 90 numeri, 3 righe, 15 numeri per cartella. Le cartelle hanno sempre 9 colonne.</p>
       <label for="def">Cartelle per ogni giocatore che entra</label>
       <input id="def" type="number" inputmode="numeric" min="0" max="20" value="1">
@@ -130,13 +131,19 @@ function renderCreate() {
   const hint = () => {
     const rows = val('rows');
     const el = document.getElementById('hint');
-    if (!Number.isInteger(rows) || rows < 1 || rows > 6) { el.textContent = 'Le righe vanno da 1 a 6.'; return; }
+    if (!Number.isInteger(rows) || rows < 1 || rows > 6) { el.textContent = 'Le righe vanno da 1 a 6.'; document.getElementById('preview').innerHTML = ''; return; }
     const L = limits(rows);
+    const pv = document.getElementById('preview');
     let txt = `Con ${rows} ${rows === 1 ? 'riga' : 'righe'}: da ${L.perCard[0]} a ${L.perCard[1]} numeri per cartella, totale da ${L.total[0]} a ${L.total[1]}.`;
     try {
       validateConfig({ total: val('total'), rows, perCard: val('per') });
       txt += ` Premi: ${prizesFor({ rows, perCard: val('per') }).map((p) => p.label).join(', ')}.`;
-    } catch { /* il messaggio d'errore arriva su Crea */ }
+      const grid = generateCard(val('total'), { rows, perCard: val('per') });
+      pv.innerHTML = `${cardHtml({ grid }, new Set(), null, 'Esempio di cartella')}<p class="center" style="margin:0"><button type="button" class="ghost small" id="again">Mostra un'altra cartella</button></p>`;
+      document.getElementById('again').onclick = hint;
+    } catch (e) {
+      pv.innerHTML = `<div class="card preview-off"><p class="center muted small">${esc(e.message)}</p></div>`;
+    }
     el.textContent = txt;
   };
   ['total', 'rows', 'per'].forEach((id) => { document.getElementById(id).oninput = hint; });
