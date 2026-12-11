@@ -1,0 +1,621 @@
+import {
+  generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
+  PRIZES, MIN_TOTAL, MAX_TOTAL,
+} from './src/tombola.js';
+import qrcode from './vendor/qrcode.mjs';
+
+const PEER_PREFIX = 'tombola-gm-';
+const MASTER_KEY = 'tombola-master';
+const PLAYER_KEY = 'tombola-player';
+const PEER_OPTS = { debug: 1, ...(window.TOMBOLA_PEER_OPTS || {}) };
+const CONN_OPTS = { reliable: true, serialization: 'json' };
+
+const app = document.getElementById('app');
+const params = new URLSearchParams(location.search);
+
+// ---------- utilità ----------
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function randomCode(len = 5) {
+  const b = crypto.getRandomValues(new Uint8Array(len));
+  return Array.from(b, (x) => CODE_CHARS[x % CODE_CHARS.length]).join('');
+}
+const uid = () => crypto.getRandomValues(new Uint32Array(2)).join('').slice(0, 14);
+const cleanCode = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const vibrate = (p) => { try { navigator.vibrate?.(p); } catch { /* niente */ } };
+
+let toastTimer;
+function toast(msg, ms = 3000) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), ms);
+}
+
+function joinUrl(code) {
+  return `${location.origin}${location.pathname}?g=${code}`;
+}
+
+function qrImg(text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  return `<img alt="QR per entrare" src="${qr.createDataURL(6, 2)}">`;
+}
+
+const PRIZE_LABEL = { ambo: 'Ambo', terno: 'Terno', quaterna: 'Quaterna', cinquina: 'Cinquina', tombola: 'Tombola' };
+
+function winsList(wins, myId) {
+  const next = PRIZES.find((p) => !wins[p]);
+  return `<ul class="wins">${PRIZES.map((p) => {
+    const w = wins[p];
+    let who = '<span class="muted">—</span>';
+    if (w) {
+      const names = [...new Set(w.winners.map((x) => (x.playerId === myId ? 'Tu' : x.name)))];
+      who = `${esc(names.join(', '))} <span class="muted small">(col ${w.number})</span>`;
+    }
+    return `<li class="${p === next ? 'next' : ''}"><span class="prize">${PRIZE_LABEL[p]}</span><span class="who">${who}</span></li>`;
+  }).join('')}</ul>`;
+}
+
+function cardHtml(card, drawnSet, last, label, tag) {
+  const cells = card.grid.flat().map((n) => {
+    if (n === null) return '<span class="empty"></span>';
+    const hit = drawnSet.has(n);
+    return `<span class="n${hit ? ' hit' : ''}${hit && n === last ? ' just' : ''}">${n}</span>`;
+  }).join('');
+  const got = cardNumbers(card.grid).filter((n) => drawnSet.has(n)).length;
+  return `<div class="card"><div class="head"><span>${esc(label)}</span>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}<span>${got}/15</span></div><div class="grid">${cells}</div></div>`;
+}
+
+function newPrizes(before, after) {
+  return PRIZES.filter((p) => !before?.[p] && after?.[p]);
+}
+
+// ---------- schermata iniziale ----------
+function renderHome() {
+  const m = load(MASTER_KEY);
+  const pl = load(PLAYER_KEY);
+  app.innerHTML = `
+    <h1 class="center">🎄 Tombola</h1>
+    ${pl?.code ? `<div class="panel"><p>Eri nella partita <b>${esc(pl.code)}</b> come <b>${esc(pl.name)}</b>.</p>
+      <button id="rejoin" class="big">Rientra</button></div>` : ''}
+    <div class="panel">
+      <h2>Gioca</h2>
+      <p class="muted">Inquadra il QR del master oppure scrivi il codice della partita.</p>
+      <button id="join" class="big">Entra in una partita</button>
+    </div>
+    <div class="panel">
+      <h2>Sono il master</h2>
+      <p class="muted">Il tuo telefono estrae i numeri e distribuisce le cartelle. Tienilo con la pagina aperta per tutta la partita.</p>
+      ${m?.code ? `<button id="resume" class="big">Riprendi partita ${esc(m.code)}</button>` : ''}
+      <button id="create" class="big ${m?.code ? 'secondary' : ''}">Nuova partita</button>
+    </div>`;
+  document.getElementById('join').onclick = () => renderJoin('');
+  document.getElementById('create').onclick = () => {
+    if (m?.code && !confirm(`La partita ${m.code} verrà chiusa. Continuare?`)) return;
+    renderCreate();
+  };
+  if (m?.code) document.getElementById('resume').onclick = () => { M.state = m; startMaster(); };
+  if (pl?.code) document.getElementById('rejoin').onclick = () => startPlayer(pl.code, pl.name);
+}
+
+// =====================================================================
+// MASTER
+// =====================================================================
+const M = { showJoin: null, state: null, peer: null, conns: new Map(), online: false, note: '', voice: false, wakeLock: null, last: null };
+
+function renderCreate() {
+  app.innerHTML = `
+    <h1>Nuova partita</h1>
+    <div class="panel">
+      <label for="total">Quanti numeri in tutto?</label>
+      <input id="total" type="number" inputmode="numeric" min="${MIN_TOTAL}" max="${MAX_TOTAL}" value="90">
+      <p class="muted small">90 è la tombola classica. Puoi scegliere da ${MIN_TOTAL} a ${MAX_TOTAL}.</p>
+      <label for="def">Cartelle per ogni giocatore che entra</label>
+      <input id="def" type="number" inputmode="numeric" min="0" max="20" value="1">
+      <p class="muted small">Poi puoi cambiarle per ciascuno prima di iniziare a estrarre.</p>
+      <button id="go" class="big">Crea partita</button>
+      <button id="back" class="ghost">Indietro</button>
+    </div>`;
+  document.getElementById('back').onclick = renderHome;
+  document.getElementById('go').onclick = () => {
+    const total = Number(document.getElementById('total').value);
+    const def = Math.max(0, Math.min(20, Math.floor(Number(document.getElementById('def').value) || 0)));
+    if (!Number.isInteger(total) || total < MIN_TOTAL || total > MAX_TOTAL) {
+      toast(`Scegli un numero tra ${MIN_TOTAL} e ${MAX_TOTAL}`);
+      return;
+    }
+    M.state = { code: randomCode(5), total, defaultCards: def, players: [], cards: [], drawn: [], created: Date.now() };
+    saveMaster();
+    startMaster();
+  };
+}
+
+function saveMaster() { save(MASTER_KEY, M.state); }
+
+function startMaster() {
+  history.replaceState(null, '', location.pathname);
+  M.last = computeWinsPublic();
+  openMasterPeer();
+  requestWakeLock();
+  renderMaster();
+}
+
+function openMasterPeer() {
+  if (M.peer && !M.peer.destroyed) M.peer.destroy();
+  const peer = new Peer(PEER_PREFIX + M.state.code, PEER_OPTS);
+  M.peer = peer;
+  M.note = 'Collegamento…';
+  peer.on('open', () => { M.online = true; M.note = ''; renderMaster(); });
+  peer.on('connection', handleMasterConn);
+  peer.on('disconnected', () => {
+    M.online = false; M.note = 'Connessione persa, riprovo…'; renderMaster();
+    setTimeout(() => { if (M.peer === peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 3000);
+  });
+  peer.on('error', (err) => {
+    if (M.peer !== peer) return;
+    if (err.type === 'unavailable-id') {
+      // dopo un ricaricamento il server tiene il codice occupato per qualche secondo
+      M.online = false; M.note = 'Riattivo la partita…'; renderMaster();
+      peer.destroy();
+      setTimeout(() => { if (M.peer === peer) openMasterPeer(); }, 4000);
+    } else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) {
+      M.online = false; M.note = 'Nessuna connessione, riprovo…'; renderMaster();
+    } else {
+      console.warn('peer', err.type, err);
+    }
+  });
+}
+
+function handleMasterConn(conn) {
+  conn.on('data', (msg) => {
+    if (!msg || msg.t !== 'hello') return;
+    const st = M.state;
+    let p = msg.token && st.players.find((x) => x.token === msg.token);
+    if (!p) {
+      const name = String(msg.name || '').trim().slice(0, 24) || `Giocatore ${st.players.length + 1}`;
+      p = { id: uid(), token: uid() + uid(), name };
+      st.players.push(p);
+      if (st.drawn.length === 0 && st.defaultCards > 0) addCards(p.id, st.defaultCards);
+      saveMaster();
+      toast(`${p.name} è entrato`);
+    }
+    const old = M.conns.get(p.id);
+    if (old && old !== conn) old.close();
+    M.conns.set(p.id, conn);
+    conn.playerId = p.id;
+    conn.send({ t: 'welcome', playerId: p.id, token: p.token, name: p.name, code: st.code });
+    sendState(p.id);
+    renderMaster();
+  });
+  const gone = () => {
+    if (conn.playerId && M.conns.get(conn.playerId) === conn) {
+      M.conns.delete(conn.playerId);
+      renderMaster();
+    }
+  };
+  conn.on('close', gone);
+  conn.on('error', gone);
+}
+
+function addCards(playerId, n) {
+  const st = M.state;
+  const grids = generateCards(n, st.total, st.cards.map((c) => c.grid));
+  for (const grid of grids) st.cards.push({ id: uid(), playerId, grid, since: st.drawn.length });
+}
+
+function removeCard(playerId) {
+  const st = M.state;
+  for (let i = st.cards.length - 1; i >= 0; i--) {
+    if (st.cards[i].playerId === playerId) { st.cards.splice(i, 1); return; }
+  }
+}
+
+function computeWinsPublic() {
+  const st = M.state;
+  const names = Object.fromEntries(st.players.map((p) => [p.id, p.name]));
+  const raw = computeWins(st.cards, st.drawn);
+  const out = {};
+  for (const p of PRIZES) {
+    const w = raw[p];
+    out[p] = w && { number: w.number, atDraw: w.atDraw, winners: w.winners.map((x) => ({ ...x, name: names[x.playerId] ?? '?' })) };
+  }
+  return out;
+}
+
+function statePayload(pid, wins) {
+  const st = M.state;
+  return {
+    t: 'state',
+    total: st.total,
+    drawn: st.drawn,
+    cards: st.cards.filter((c) => c.playerId === pid).map((c) => ({ id: c.id, grid: c.grid })),
+    wins,
+    players: st.players.length,
+  };
+}
+
+function sendState(pid, wins = computeWinsPublic()) {
+  const conn = M.conns.get(pid);
+  if (conn?.open) conn.send(statePayload(pid, wins));
+}
+
+function broadcast() {
+  const wins = computeWinsPublic();
+  for (const pid of M.conns.keys()) sendState(pid, wins);
+  return wins;
+}
+
+function speak(text) {
+  if (!M.voice || !('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'it-IT';
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
+function masterDraw() {
+  const st = M.state;
+  const n = drawNumber(st.total, st.drawn);
+  if (n === null) { toast('Numeri finiti!'); return; }
+  st.drawn.push(n);
+  saveMaster();
+  const wins = broadcast();
+  const fresh = newPrizes(M.last, wins);
+  M.last = wins;
+  let say = String(n);
+  if (fresh.length) {
+    const msg = fresh.map((p) => `${PRIZE_LABEL[p]}: ${[...new Set(wins[p].winners.map((w) => w.name))].join(', ')}`).join(' · ');
+    toast(msg, 6000);
+    vibrate([100, 60, 100]);
+    say += '. ' + msg;
+  }
+  speak(say);
+  renderMaster();
+}
+
+function masterUndo() {
+  const st = M.state;
+  if (!st.drawn.length) return;
+  const n = st.drawn[st.drawn.length - 1];
+  if (!confirm(`Annullare l'ultimo numero estratto (${n})?`)) return;
+  st.drawn.pop();
+  // le cartelle date dopo quell'estrazione restano valide da adesso
+  for (const c of st.cards) if ((c.since ?? 0) > st.drawn.length) c.since = st.drawn.length;
+  saveMaster();
+  M.last = broadcast();
+  renderMaster();
+}
+
+function masterEnd() {
+  if (!confirm('Chiudere la partita? I giocatori verranno scollegati.')) return;
+  for (const c of M.conns.values()) { try { c.send({ t: 'ended' }); } catch { /* niente */ } }
+  setTimeout(() => {
+    M.peer?.destroy();
+    M.peer = null; M.conns.clear(); M.state = null;
+    localStorage.removeItem(MASTER_KEY);
+    M.wakeLock?.release?.().catch(() => {});
+    renderHome();
+  }, 300);
+}
+
+async function requestWakeLock() {
+  try { M.wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* non supportato */ }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && M.state) {
+    requestWakeLock();
+    if (M.peer?.disconnected && !M.peer.destroyed) M.peer.reconnect();
+  }
+});
+
+function renderMaster() {
+  const st = M.state;
+  if (!st) return;
+  const started = st.drawn.length > 0;
+  const last = st.drawn[st.drawn.length - 1];
+  const drawnSet = new Set(st.drawn);
+  const wins = M.last ?? computeWinsPublic();
+  const next = nextPrize(wins);
+  const url = joinUrl(st.code);
+  const cardCount = (pid) => st.cards.filter((c) => c.playerId === pid).length;
+  const done = st.drawn.length >= st.total;
+
+  const players = st.players.length
+    ? `<ul class="players">${st.players.map((p) => `
+        <li>
+          <span class="dot ${M.conns.has(p.id) ? 'on' : ''}"></span>
+          <span class="name">${esc(p.name)}</span>
+          ${started ? '' : `<button class="round secondary" data-minus="${p.id}" ${cardCount(p.id) ? '' : 'disabled'}>−</button>`}
+          <span class="count">${cardCount(p.id)}</span>
+          <button class="round secondary" data-plus="${p.id}">+</button>
+        </li>`).join('')}</ul>
+       <p class="muted small">Numero di cartelle per giocatore. ${started ? 'Le cartelle date adesso partecipano solo dai prossimi numeri.' : 'Puoi cambiarle finché non inizi a estrarre.'}</p>`
+    : '<p class="muted">Ancora nessuno. Fai inquadrare il QR qui sopra.</p>';
+
+  const board = Array.from({ length: st.total }, (_, i) => i + 1)
+    .map((n) => `<span class="${drawnSet.has(n) ? 'out' : ''}${n === last ? ' just' : ''}">${n}</span>`).join('');
+
+  app.innerHTML = `
+    <div class="row spread">
+      <h1>Master</h1>
+      <span class="status"><span class="dot ${M.online ? 'on' : 'wait'}"></span>${M.online ? 'Online' : esc(M.note || 'Collegamento…')}</span>
+    </div>
+
+    <details id="joinbox" class="panel" ${(M.showJoin ?? !started) ? 'open' : ''}>
+      <summary><b>Fai entrare i giocatori</b> · codice <b>${esc(st.code)}</b></summary>
+      <div class="center">
+        <div class="qr">${qrImg(url)}</div>
+        <div class="code-badge">${esc(st.code)}</div>
+        <p class="muted small">${esc(url)}</p>
+        <button class="secondary" id="share">Condividi link</button>
+      </div>
+    </details>
+
+    <div class="panel">
+      <div class="row spread"><h2 style="margin:0">Giocatori (${st.players.length})</h2>
+        <span class="muted small">${st.cards.length} cartelle</span></div>
+      ${players}
+    </div>
+
+    <div class="panel">
+      <div class="last">
+        ${last ? `<div class="num">${last}</div>` : '<div class="num empty">nessun numero</div>'}
+        <div class="muted small" style="margin-top:6px">${st.drawn.length} / ${st.total} estratti${next ? ` · si gioca per <b>${PRIZE_LABEL[next]}</b>` : ' · partita finita'}</div>
+      </div>
+      <button id="draw" class="big" ${done || !st.cards.length ? 'disabled' : ''}>${started ? 'Estrai' : 'Inizia: estrai il primo numero'}</button>
+      ${!st.cards.length ? '<p class="muted small center">Serve almeno una cartella per iniziare.</p>' : ''}
+      <div class="row spread" style="margin-top:8px">
+        <label class="switch"><input type="checkbox" id="voice" ${M.voice ? 'checked' : ''}> Leggi i numeri ad alta voce</label>
+        <button id="undo" class="ghost" ${started ? '' : 'disabled'}>Annulla ultimo</button>
+      </div>
+    </div>
+
+    <div class="panel"><h2 style="margin-top:0">Vincite</h2>${winsList(wins)}</div>
+
+    <div class="panel"><h2 style="margin-top:0">Tabellone</h2><div class="board">${board}</div></div>
+
+    <p class="center"><button id="end" class="ghost">Chiudi partita</button></p>`;
+
+  document.getElementById('joinbox').ontoggle = (e) => { M.showJoin = e.target.open; };
+  document.getElementById('draw').onclick = masterDraw;
+  document.getElementById('undo').onclick = masterUndo;
+  document.getElementById('end').onclick = masterEnd;
+  document.getElementById('voice').onchange = (e) => { M.voice = e.target.checked; if (M.voice) speak('Voce attiva'); };
+  document.getElementById('share').onclick = async () => {
+    try {
+      if (navigator.share) await navigator.share({ title: 'Tombola', text: `Entra nella tombola, codice ${st.code}`, url });
+      else { await navigator.clipboard.writeText(url); toast('Link copiato'); }
+    } catch { /* annullato */ }
+  };
+  app.querySelectorAll('[data-plus]').forEach((b) => { b.onclick = () => {
+    const pid = b.dataset.plus;
+    if (st.drawn.length && !confirm('La partita è iniziata: la nuova cartella parteciperà solo dai prossimi numeri. Continuare?')) return;
+    addCards(pid, 1); saveMaster(); sendState(pid); renderMaster();
+  }; });
+  app.querySelectorAll('[data-minus]').forEach((b) => { b.onclick = () => {
+    const pid = b.dataset.minus;
+    removeCard(pid); saveMaster(); sendState(pid); renderMaster();
+  }; });
+}
+
+// =====================================================================
+// GIOCATORE
+// =====================================================================
+const P = { session: null, peer: null, conn: null, state: null, playerId: null, status: 'connecting', retry: null, openTimer: null, ended: false };
+
+function renderJoin(code) {
+  const pl = load(PLAYER_KEY);
+  app.innerHTML = `
+    <h1>Entra in partita</h1>
+    <div class="panel">
+      <label for="code">Codice partita</label>
+      <input id="code" class="code" type="text" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="ES. K7QXM">
+      <label for="name">Il tuo nome</label>
+      <input id="name" type="text" maxlength="24" autocomplete="nickname" value="${esc(pl?.name || '')}" placeholder="Come ti chiami?">
+      <button id="go" class="big">Entra</button>
+      <button id="back" class="ghost">Indietro</button>
+    </div>`;
+  document.getElementById('back').onclick = () => { history.replaceState(null, '', location.pathname); renderHome(); };
+  const go = () => {
+    const c = cleanCode(document.getElementById('code').value);
+    const n = document.getElementById('name').value.trim().slice(0, 24);
+    if (c.length < 4) { toast('Scrivi il codice della partita'); return; }
+    if (!n) { toast('Scrivi il tuo nome'); return; }
+    startPlayer(c, n);
+  };
+  document.getElementById('go').onclick = go;
+  document.getElementById('name').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  (code ? document.getElementById('name') : document.getElementById('code')).focus();
+}
+
+function startPlayer(code, name) {
+  const old = load(PLAYER_KEY);
+  const token = old?.code === code ? old.token : null;
+  P.session = { code, name, token };
+  P.state = null; P.ended = false; P.status = 'connecting';
+  save(PLAYER_KEY, P.session);
+  history.replaceState(null, '', `${location.pathname}?g=${code}`);
+  playerConnect();
+  renderPlayer();
+}
+
+function scheduleRetry(ms = 3000) {
+  if (P.retry || P.ended) return;
+  P.retry = setTimeout(() => { P.retry = null; playerConnect(); }, ms);
+}
+
+function playerConnect() {
+  if (P.ended) return;
+  if (!P.peer || P.peer.destroyed) {
+    const peer = new Peer(PEER_OPTS);
+    P.peer = peer;
+    peer.on('open', () => openPlayerConn());
+    peer.on('disconnected', () => { if (P.peer === peer) scheduleRetry(); });
+    peer.on('error', (err) => {
+      if (P.peer !== peer) return;
+      if (err.type === 'peer-unavailable') { P.status = 'nomaster'; }
+      else if (['network', 'server-error', 'socket-error', 'socket-closed', 'browser-incompatible'].includes(err.type)) {
+        P.status = 'offline';
+        if (err.type !== 'browser-incompatible') { peer.destroy(); P.peer = null; }
+      } else console.warn('peer', err.type, err);
+      renderPlayer();
+      scheduleRetry(P.status === 'nomaster' ? 4000 : 3000);
+    });
+  } else if (P.peer.disconnected) {
+    P.peer.reconnect();
+  } else if (P.peer.open) {
+    openPlayerConn();
+  }
+}
+
+function openPlayerConn() {
+  if (P.conn?.open) return;
+  try { P.conn?.close(); } catch { /* niente */ }
+  const conn = P.peer.connect(PEER_PREFIX + P.session.code, CONN_OPTS);
+  P.conn = conn;
+  clearTimeout(P.openTimer);
+  P.openTimer = setTimeout(() => {
+    if (P.conn === conn && !conn.open) { try { conn.close(); } catch { /* niente */ } scheduleRetry(0); }
+  }, 12000);
+  conn.on('open', () => {
+    clearTimeout(P.openTimer);
+    conn.send({ t: 'hello', name: P.session.name, token: P.session.token });
+  });
+  conn.on('data', (msg) => handlePlayerMsg(msg));
+  const lost = () => {
+    if (P.conn !== conn || P.ended) return;
+    P.status = 'offline';
+    renderPlayer();
+    scheduleRetry();
+  };
+  conn.on('close', lost);
+  conn.on('error', lost);
+}
+
+function handlePlayerMsg(msg) {
+  if (!msg) return;
+  if (msg.t === 'welcome') {
+    P.playerId = msg.playerId;
+    P.session.token = msg.token;
+    P.session.name = msg.name;
+    save(PLAYER_KEY, P.session);
+    P.status = 'online';
+    renderPlayer();
+  } else if (msg.t === 'state') {
+    const prev = P.state;
+    P.state = msg;
+    P.status = 'online';
+    const last = msg.drawn[msg.drawn.length - 1];
+    const prevLast = prev?.drawn[prev.drawn.length - 1];
+    if (prev && last && last !== prevLast && msg.drawn.length > prev.drawn.length) {
+      const mine = msg.cards.some((c) => cardNumbers(c.grid).includes(last));
+      if (mine) vibrate(150);
+    }
+    if (prev) {
+      for (const p of newPrizes(prev.wins, msg.wins)) {
+        const me = msg.wins[p].winners.some((w) => w.playerId === P.playerId);
+        if (me) { toast(`🎉 Hai fatto ${PRIZE_LABEL[p]}!`, 6000); vibrate([200, 80, 200, 80, 400]); }
+        else toast(`${PRIZE_LABEL[p]}: ${[...new Set(msg.wins[p].winners.map((w) => w.name))].join(', ')}`, 5000);
+      }
+    }
+    renderPlayer();
+  } else if (msg.t === 'ended') {
+    P.ended = true;
+    clearTimeout(P.retry); P.retry = null;
+    localStorage.removeItem(PLAYER_KEY);
+    try { P.peer?.destroy(); } catch { /* niente */ }
+    P.peer = null;
+    renderPlayer();
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && P.session && !P.ended && !P.conn?.open) {
+    clearTimeout(P.retry); P.retry = null;
+    playerConnect();
+  }
+});
+
+function renderPlayer() {
+  const s = P.state;
+  const statusText = {
+    online: 'Collegato',
+    connecting: 'Collegamento…',
+    offline: 'Connessione persa, riprovo…',
+    nomaster: 'Il master non è raggiungibile, riprovo…',
+  }[P.status];
+
+  if (P.ended) {
+    app.innerHTML = `
+      <h1>Partita chiusa</h1>
+      <div class="panel"><p>Il master ha chiuso la partita. Grazie per aver giocato!</p>
+      ${s ? winsList(s.wins, P.playerId) : ''}
+      <button id="home" class="big">Torna all'inizio</button></div>`;
+    document.getElementById('home').onclick = () => { history.replaceState(null, '', location.pathname); P.session = null; renderHome(); };
+    return;
+  }
+
+  const head = `
+    <div class="row spread">
+      <h1>${esc(P.session.name)}</h1>
+      <span class="status"><span class="dot ${P.status === 'online' ? 'on' : 'wait'}"></span>${statusText}</span>
+    </div>`;
+
+  if (!s) {
+    app.innerHTML = `${head}
+      <div class="panel center"><p>Partita <b>${esc(P.session.code)}</b></p>
+      <p class="muted">${P.status === 'nomaster' ? 'Controlla il codice o chiedi al master di aprire la partita.' : 'Sto entrando…'}</p>
+      <button id="leave" class="ghost">Esci</button></div>`;
+    document.getElementById('leave').onclick = playerLeave;
+    return;
+  }
+
+  const drawnSet = new Set(s.drawn);
+  const last = s.drawn[s.drawn.length - 1];
+  const recent = s.drawn.slice(-8, -1).reverse();
+  const next = nextPrize(s.wins);
+  const cardTags = {};
+  for (const p of PRIZES) for (const w of s.wins[p]?.winners ?? []) if (w.playerId === P.playerId) cardTags[w.cardId] = PRIZE_LABEL[p];
+
+  const myWins = PRIZES.filter((p) => s.wins[p]?.winners.some((w) => w.playerId === P.playerId));
+
+  app.innerHTML = `${head}
+    <div class="last">
+      ${last ? `<div class="num">${last}</div>` : '<div class="num empty">in attesa</div>'}
+      <div class="muted small" style="margin-top:6px">${s.drawn.length} / ${s.total} estratti${next ? ` · si gioca per <b>${PRIZE_LABEL[next]}</b>` : ' · partita finita'}</div>
+      ${recent.length ? `<div class="recent">${recent.map((n) => `<span>${n}</span>`).join('')}</div>` : ''}
+    </div>
+    ${myWins.length ? `<div class="banner">🎉 Hai vinto: ${myWins.map((p) => PRIZE_LABEL[p]).join(', ')}</div>` : ''}
+    ${s.cards.length
+      ? s.cards.map((c, i) => cardHtml(c, drawnSet, last, `Cartella ${i + 1}`, cardTags[c.id])).join('')
+      : '<div class="panel center"><p>Sei dentro! Aspetta che il master ti dia le cartelle.</p></div>'}
+    <div class="panel"><h2 style="margin-top:0">Vincite</h2>${winsList(s.wins, P.playerId)}</div>
+    <p class="center"><button id="leave" class="ghost">Esci dalla partita</button></p>`;
+  document.getElementById('leave').onclick = playerLeave;
+}
+
+function playerLeave() {
+  if (!confirm('Uscire dalla partita? Potrai rientrare con lo stesso codice.')) return;
+  P.ended = true;
+  clearTimeout(P.retry); P.retry = null;
+  try { P.peer?.destroy(); } catch { /* niente */ }
+  P.peer = null; P.session = null; P.state = null;
+  history.replaceState(null, '', location.pathname);
+  renderHome();
+}
+
+// ---------- avvio ----------
+if (typeof Peer === 'undefined') {
+  app.innerHTML = '<p class="center">Impossibile caricare il collegamento tra telefoni. Ricarica la pagina.</p>';
+} else {
+  const g = cleanCode(params.get('g'));
+  const pl = load(PLAYER_KEY);
+  if (g && pl?.code === g && pl.name) startPlayer(g, pl.name);
+  else if (g) renderJoin(g);
+  else renderHome();
+}
