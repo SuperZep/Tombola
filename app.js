@@ -1,7 +1,7 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT,
-} from './src/tombola.js';
+} from './src/tombola.js?v=4';
 import qrcode from './vendor/qrcode.mjs';
 
 const PEER_PREFIX = 'tombola-gm-';
@@ -119,6 +119,8 @@ function renderCreate() {
       <input id="per" type="number" inputmode="numeric" value="${DEFAULT_LAYOUT.perCard}">
       <p class="muted small" id="hint"></p>
       <div id="preview"></div>
+      <label>Premi in palio</label>
+      <div id="prizes" class="checks"></div>
       <p class="muted small">La tombola classica è 90 numeri, 3 righe, 15 numeri per cartella. Le cartelle hanno sempre 9 colonne.</p>
       <label for="def">Cartelle per ogni giocatore che entra</label>
       <input id="def" type="number" inputmode="numeric" min="0" max="20" value="1">
@@ -128,20 +130,28 @@ function renderCreate() {
     </div>`;
   document.getElementById('back').onclick = renderHome;
   const val = (id) => Number(document.getElementById(id).value);
+  const unchecked = new Set(); // premi tolti dal master, ricordati se cambia la cartella
+  const renderPrizeChecks = (list) => {
+    const box = document.getElementById('prizes');
+    if (!list) { box.innerHTML = ''; return; }
+    box.innerHTML = list.map((p) => `<label class="check"><input type="checkbox" value="${p.key}" ${unchecked.has(p.key) ? '' : 'checked'}> ${esc(p.label)}</label>`).join('');
+    box.querySelectorAll('input').forEach((i) => { i.onchange = () => { if (i.checked) unchecked.delete(i.value); else unchecked.add(i.value); }; });
+  };
   const hint = () => {
     const rows = val('rows');
     const el = document.getElementById('hint');
-    if (!Number.isInteger(rows) || rows < 1 || rows > 6) { el.textContent = 'Le righe vanno da 1 a 6.'; document.getElementById('preview').innerHTML = ''; return; }
+    if (!Number.isInteger(rows) || rows < 1 || rows > 6) { el.textContent = 'Le righe vanno da 1 a 6.'; document.getElementById('preview').innerHTML = ''; renderPrizeChecks(null); return; }
     const L = limits(rows);
     const pv = document.getElementById('preview');
     let txt = `Con ${rows} ${rows === 1 ? 'riga' : 'righe'}: da ${L.perCard[0]} a ${L.perCard[1]} numeri per cartella, totale da ${L.total[0]} a ${L.total[1]}.`;
     try {
       validateConfig({ total: val('total'), rows, perCard: val('per') });
-      txt += ` Premi: ${prizesFor({ rows, perCard: val('per') }).map((p) => p.label).join(', ')}.`;
+      renderPrizeChecks(prizesFor({ rows, perCard: val('per') }));
       const grid = generateCard(val('total'), { rows, perCard: val('per') });
       pv.innerHTML = `${cardHtml({ grid }, new Set(), null, 'Esempio di cartella')}<p class="center" style="margin:0"><button type="button" class="ghost small" id="again">Mostra un'altra cartella</button></p>`;
       document.getElementById('again').onclick = hint;
     } catch (e) {
+      renderPrizeChecks(null);
       pv.innerHTML = `<div class="card preview-off"><p class="center muted small">${esc(e.message)}</p></div>`;
     }
     el.textContent = txt;
@@ -154,7 +164,9 @@ function renderCreate() {
     const perCard = val('per');
     const def = Math.max(0, Math.min(20, Math.floor(val('def') || 0)));
     try { validateConfig({ total, rows, perCard }); } catch (e) { toast(e.message, 5000); return; }
-    M.state = { code: randomCode(5), total, rows, perCard, defaultCards: def, players: [], cards: [], drawn: [], created: Date.now() };
+    const prizeKeys = [...document.querySelectorAll('#prizes input:checked')].map((i) => i.value);
+    if (!prizeKeys.length) { toast('Scegli almeno un premio'); return; }
+    M.state = { code: randomCode(5), total, rows, perCard, prizeKeys, defaultCards: def, players: [], cards: [], drawn: [], created: Date.now() };
     saveMaster();
     startMaster();
   };
@@ -162,7 +174,12 @@ function renderCreate() {
 
 function saveMaster() { save(MASTER_KEY, M.state); }
 const layoutOf = (st) => ({ rows: st.rows ?? DEFAULT_LAYOUT.rows, perCard: st.perCard ?? DEFAULT_LAYOUT.perCard });
-const masterPrizes = () => prizesFor(layoutOf(M.state));
+const masterPrizes = () => {
+  const all = prizesFor(layoutOf(M.state));
+  const keys = M.state.prizeKeys;
+  const chosen = keys ? all.filter((p) => keys.includes(p.key)) : all;
+  return chosen.length ? chosen : all;
+};
 const publicPrizes = (prizes) => prizes.map(({ key, label }) => ({ key, label }));
 
 function startMaster() {
