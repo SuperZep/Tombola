@@ -1,7 +1,7 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT,
-} from './src/tombola.js?v=6';
+} from './src/tombola.js?v=7';
 import qrcode from './vendor/qrcode.mjs';
 
 const PEER_PREFIX = 'tombola-gm-';
@@ -182,7 +182,7 @@ function renderHome() {
   app.innerHTML = `
     <header class="hero">
       <div class="snow" aria-hidden="true">${'<i></i>'.repeat(14)}</div>
-      <p class="hero-kicker">✦ Natale in famiglia ✦</p>
+      <p class="hero-kicker">✦ Ogni occasione è buona per una tombola ✦</p>
       <h1 class="hero-title">Tombola</h1>
       <p class="hero-sub">Le cartelle sul telefono, i numeri in tempo reale.<br>Niente fagioli da perdere sotto il divano.</p>
       <div class="balls" id="balls" aria-hidden="true">

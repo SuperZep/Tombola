@@ -127,7 +127,7 @@ button.round { width: 40px; height: 40px; padding: 0; border-radius: 50%; font-s
   background: repeating-linear-gradient(90deg, var(--gold) 0 14px, #fff 14px 28px, #2e7d32 28px 42px, #fff 42px 56px);
   opacity: .9;
 }
-.hero-kicker { margin: 0; letter-spacing: .3em; font-size: .75rem; text-transform: uppercase; color: var(--gold); font-weight: 700; }
+.hero-kicker { margin: 0 auto; max-width: 30ch; letter-spacing: .14em; line-height: 1.5; font-size: .72rem; text-transform: uppercase; color: var(--gold); font-weight: 700; }
 .hero-title {
   margin: 6px 0 4px; font-family: Georgia, "Times New Roman", serif; font-size: clamp(3rem, 16vw, 4.6rem);
   font-style: italic; font-weight: 700; line-height: 1; color: var(--gold);
