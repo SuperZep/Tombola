@@ -11,6 +11,28 @@ const PEER_PREFIX = 'tombola-gm-';
 const MASTER_KEY = 'tombola-master';
 const PLAYER_KEY = 'tombola-player';
 const PEER_OPTS = { debug: 1, ...(window.TOMBOLA_PEER_OPTS || {}) };
+
+// Relay TURN (Metered): quando due telefoni non riescono a collegarsi
+// direttamente (reti diverse, dati mobili, Wi-Fi che isola i dispositivi)
+// i dati passano dal relay. La apiKey è quella "per il browser" di Metered:
+// serve solo a chiedere credenziali temporanee, non è la chiave segreta.
+const TURN = { app: '', apiKey: '' };
+let ICE_SERVERS = null; // null = configurazione predefinita di PeerJS
+const iceReady = (async () => {
+  if (!TURN.app || !TURN.apiKey || window.TOMBOLA_PEER_OPTS?.config) return;
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 5000);
+    const r = await fetch(`https://${TURN.app}.metered.live/api/v1/turn/credentials?apiKey=${encodeURIComponent(TURN.apiKey)}`, { signal: ctl.signal });
+    clearTimeout(timer);
+    const list = r.ok ? await r.json() : null;
+    if (Array.isArray(list) && list.length) ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }, ...list];
+  } catch { /* senza relay si prova lo stesso il collegamento diretto */ }
+})();
+let iceDone = false;
+iceReady.then(() => { iceDone = true; });
+const peerOpts = () => (ICE_SERVERS ? { ...PEER_OPTS, config: { iceServers: ICE_SERVERS } } : PEER_OPTS);
+let peerGen = 0;
 const CONN_OPTS = { reliable: true, serialization: 'json' };
 
 const app = document.getElementById('app');
@@ -491,7 +513,14 @@ function startMaster() {
 
 function openMasterPeer() {
   if (M.peer && !M.peer.destroyed) M.peer.destroy();
-  const peer = new Peer(PEER_PREFIX + M.state.code, PEER_OPTS);
+  M.peer = null;
+  M.note = 'Collegamento…';
+  const gen = ++peerGen;
+  iceReady.then(() => { if (gen === peerGen && M.state) createMasterPeer(); });
+}
+
+function createMasterPeer() {
+  const peer = new Peer(PEER_PREFIX + M.state.code, peerOpts());
   M.peer = peer;
   M.note = 'Collegamento…';
   peer.on('open', () => { M.online = true; M.note = ''; renderMaster(); });
@@ -506,7 +535,7 @@ function openMasterPeer() {
       // dopo un ricaricamento il server tiene il codice occupato per qualche secondo
       M.online = false; M.note = 'Riattivo la partita…'; renderMaster();
       peer.destroy();
-      setTimeout(() => { if (M.peer === peer) openMasterPeer(); }, 4000);
+      setTimeout(() => { if (M.peer === peer && M.state) openMasterPeer(); }, 4000);
     } else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) {
       M.online = false; M.note = 'Nessuna connessione, riprovo…'; renderMaster();
     } else {
@@ -900,7 +929,8 @@ function scheduleRetry(ms = 3000) {
 function playerConnect() {
   if (P.ended) return;
   if (!P.peer || P.peer.destroyed) {
-    const peer = new Peer(PEER_OPTS);
+    if (!iceDone) { iceReady.then(() => { if (!P.peer) playerConnect(); }); return; }
+    const peer = new Peer(peerOpts());
     P.peer = peer;
     peer.on('open', () => openPlayerConn());
     peer.on('disconnected', () => { if (P.peer === peer) scheduleRetry(); });
