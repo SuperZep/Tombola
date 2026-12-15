@@ -1,10 +1,10 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT, computeMarkWins,
-} from './src/tombola.js?v=14';
+} from './src/tombola.js?v=15';
 import {
   THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect,
-} from './src/themes/index.js?v=14';
+} from './src/themes/index.js?v=15';
 import qrcode from './vendor/qrcode.mjs';
 
 const PEER_PREFIX = 'tombola-gm-';
@@ -93,6 +93,24 @@ function cardHtml(card, drawnSet, last, label, tag) {
   }).join('');
   const got = cardNumbers(card.grid).filter((n) => drawnSet.has(n)).length;
   return `<div class="card"><div class="head"><span>${esc(label)}</span>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}<span>${got}/${cardNumbers(card.grid).length}</span></div><div class="grid">${cells}</div></div>`;
+}
+
+// Miniatura di una cartella per il master: proprietario, caselle segnate, esplosa, premi vinti.
+function miniCardHtml(card, { name, idx, theme, drawnSet, closed, won, last }) {
+  const cells = card.grid.flat().map((n) => {
+    if (n === null) return '<span class="e"></span>';
+    const hit = theme ? closed.has(n) : drawnSet.has(n);
+    const cls = `${hit ? 'hit' : ''}${n === last ? ' just' : ''}`;
+    return theme
+      ? `<span class="${cls}" title="${esc(itemName(theme, n))}">${itemSvg(theme, n)}</span>`
+      : `<span class="${cls}">${n}</span>`;
+  }).join('');
+  const size = cardNumbers(card.grid).length;
+  const got = theme ? closed.size : cardNumbers(card.grid).filter((n) => drawnSet.has(n)).length;
+  const badges = [card.exploded ? '<b class="mb boom">💥 Esplosa</b>' : '', ...won.map((l) => `<b class="mb win">🏆 ${esc(l)}</b>`)].join('');
+  return `<div class="mini${card.exploded ? ' exploded' : ''}${won.length ? ' winner' : ''}">
+    <div class="mh"><span class="who">${esc(name)}${idx ? ` <small>#${idx}</small>` : ''}</span><span class="cnt">${got}/${size}</span></div>
+    <div class="mg${theme ? ' art' : ''}">${cells}</div>${badges ? `<div class="mbs">${badges}</div>` : ''}</div>`;
 }
 
 // ---------- tombola tematica ----------
@@ -813,6 +831,18 @@ function renderMaster() {
       ? `<span class="${drawnSet.has(n) ? 'out' : ''}${n === last ? ' just' : ''}" title="${esc(itemName(theme, n))}">${itemSvg(theme, n)}<em>${esc(itemLabel(theme, n))}</em></span>`
       : `<span class="${drawnSet.has(n) ? 'out' : ''}${n === last ? ' just' : ''}">${n}</span>`)).join('');
 
+  const wonBy = {};
+  for (const pz of prizes) for (const w of wins[pz.key]?.winners ?? []) (wonBy[w.cardId] ??= []).push(pz.label);
+  const marksBy = {};
+  for (const m of st.marks ?? []) (marksBy[m.cardId] ??= new Set()).add(m.n);
+  const minis = st.cards.length ? `<details id="minibox" class="panel" ${(M.showMinis ?? true) ? 'open' : ''}>
+      <summary><b>Cartelle in gioco (${st.cards.length})</b>${st.cards.some((c) => c.exploded) ? ` · 💥 ${st.cards.filter((c) => c.exploded).length}` : ''}</summary>
+      <div class="minis">${st.players.flatMap((p) => {
+        const own = st.cards.filter((c) => c.playerId === p.id);
+        return own.map((c, i) => miniCardHtml(c, { name: p.name, idx: own.length > 1 ? i + 1 : 0, theme, drawnSet, closed: marksBy[c.id] ?? new Set(), won: wonBy[c.id] ?? [], last }));
+      }).join('')}</div>
+    </details>` : '';
+
   app.innerHTML = `
     <div class="row spread">
       <h1>Master</h1>
@@ -851,11 +881,15 @@ function renderMaster() {
 
     <div class="panel"><h2 style="margin-top:0">Vincite</h2>${winsList(wins, prizes)}</div>
 
+    ${minis}
+
     <div class="panel"><h2 style="margin-top:0">Tabellone</h2><div class="board${theme ? ' art-board' : ''}">${board}</div></div>
 
     <p class="center"><button id="end" class="ghost">Chiudi partita</button></p>`;
 
   document.getElementById('joinbox').ontoggle = (e) => { M.showJoin = e.target.open; };
+  const minibox = document.getElementById('minibox');
+  if (minibox) minibox.ontoggle = (e) => { M.showMinis = e.target.open; };
   document.getElementById('draw').onclick = masterDraw;
   document.getElementById('undo').onclick = masterUndo;
   document.getElementById('end').onclick = masterEnd;
