@@ -222,7 +222,11 @@ button.round { width: 40px; height: 40px; padding: 0; border-radius: 50%; font-s
 @keyframes fade { from { opacity: 0; } }
 
 /* ---------- tombola tematica ---------- */
-.kinds { display: grid; gap: 8px; }
+.kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.kind:first-child { grid-column: 1 / -1; }
+.kinds .kind:not(:first-child) { align-items: flex-start; padding: 10px; gap: 8px; }
+.kinds .kind:not(:first-child) b { font-size: .95rem; }
+.kinds .kind:not(:first-child) small { font-size: .72rem; line-height: 1.25; }
 .kind {
   display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px; cursor: pointer;
   background: #fff; border: 2px solid var(--line); border-radius: 14px; font-weight: 500;

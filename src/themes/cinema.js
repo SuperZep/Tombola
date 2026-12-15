@@ -2,7 +2,7 @@
 // senza loghi, locandine reali, statuette famose o volti di attori.
 // Ogni domanda ha la risposta giusta come prima opzione (le risposte vengono
 // mescolate quando la domanda arriva al giocatore).
-import { C, times, text, star } from './draw.js?v=13';
+import { C, times, text, star } from './draw.js?v=14';
 
 const { K, D, M, G, L, W, Y, R, B, B2, SKY, LEAF, BROWN, ORANGE, PAPER } = C;
 const GOLD = '#e0b040';
@@ -364,7 +364,7 @@ export default {
   id: 'cinema',
   name: 'Cinema',
   emoji: '🎬',
-  description: 'Oggetti, mestieri e linguaggio del cinema, con domande di cultura cinematografica',
+  description: 'Set, mestieri e generi del cinema',
   images: 'assets/themes/cinema',
   items,
 };

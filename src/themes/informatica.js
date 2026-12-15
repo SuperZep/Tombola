@@ -453,6 +453,6 @@ export default {
   images: 'assets/themes/informatica',
   name: 'Informatica',
   emoji: '💻',
-  description: 'Componenti del PC al posto dei numeri, con domande per chiudere le caselle',
+  description: 'Componenti del PC e periferiche',
   items,
 };
