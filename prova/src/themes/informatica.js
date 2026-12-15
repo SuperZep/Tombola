@@ -1,5 +1,6 @@
-// Tema "Informatica": 36 componenti del PC, ognuno con un disegno originale (SVG)
-// e due domande a scelta multipla. `answer` è l'indice della risposta giusta in `options`.
+// Tema "Informatica": 36 componenti del PC, ognuno con un disegno originale (SVG),
+// un nome breve da scrivere sotto l'immagine (`label`, con trattini morbidi
+// per andare a capo nelle caselle strette) e due domande a scelta multipla. `answer` è l'indice della risposta giusta in `options`.
 
 const K = '#1d2129'; // quasi nero
 const D = '#2b3140'; // scuro
@@ -33,6 +34,7 @@ function wifi(cx, cy, color = B, w = 3.5) {
 const items = [
   {
     name: 'Processore (CPU)',
+    label: 'CPU',
     art: `${times(6, (i) => `<rect x="${15.5 + i * 6}" y="5" width="3" height="8" fill="${Y}"/><rect x="${15.5 + i * 6}" y="51" width="3" height="8" fill="${Y}"/><rect x="5" y="${15.5 + i * 6}" width="8" height="3" fill="${Y}"/><rect x="51" y="${15.5 + i * 6}" width="8" height="3" fill="${Y}"/>`)}
       <rect x="11" y="11" width="42" height="42" rx="4" fill="${P}"/>
       <rect x="18" y="18" width="28" height="28" rx="3" fill="${L}" stroke="${G}" stroke-width="2"/>${text(32, 36, 10, M, 'CPU')}`,
@@ -43,6 +45,7 @@ const items = [
   },
   {
     name: 'Scheda madre',
+    label: 'Scheda madre',
     art: `<rect x="6" y="6" width="52" height="52" rx="3" fill="${P}"/>
       <path d="M30 21 H36 M30 15 H36 M21 30 V36 M27 30 V44 H34" stroke="${Y}" stroke-width="1.2" fill="none"/>
       <rect x="11" y="11" width="18" height="18" rx="2" fill="${L}" stroke="${K}" stroke-width="1.5"/>
@@ -56,6 +59,7 @@ const items = [
   },
   {
     name: 'Memoria RAM',
+    label: 'RAM',
     art: `<path d="M3 20 H61 V43 H35 V39 H31 V43 H3 Z" fill="${P}"/>
       ${times(4, (i) => `<rect x="${7 + i * 13.5}" y="24" width="10" height="11" rx="1" fill="${K}"/>`)}
       ${times(16, (i) => `<rect x="${5 + i * 3.5 + (i >= 8 ? 2.5 : 0)}" y="39" width="2" height="4" fill="${Y}"/>`)}`,
@@ -66,6 +70,7 @@ const items = [
   },
   {
     name: 'Disco SSD',
+    label: 'SSD',
     art: `<rect x="10" y="7" width="44" height="50" rx="4" fill="${D}"/>
       <rect x="15" y="13" width="34" height="24" rx="2" fill="${B}"/>${text(32, 30, 11, W, 'SSD')}
       <rect x="18" y="50" width="28" height="4" fill="${Y}"/><circle cx="14" cy="11" r="1.5" fill="${G}"/><circle cx="50" cy="11" r="1.5" fill="${G}"/>`,
@@ -76,6 +81,7 @@ const items = [
   },
   {
     name: 'Hard disk',
+    label: 'Hard disk',
     art: `<rect x="10" y="5" width="44" height="54" rx="4" fill="${G}"/>
       <circle cx="32" cy="26" r="17" fill="${L}" stroke="${M}" stroke-width="1.5"/><circle cx="32" cy="26" r="10" fill="none" stroke="${G}" stroke-width="1"/>
       <circle cx="32" cy="26" r="4" fill="${M}"/>
@@ -88,6 +94,7 @@ const items = [
   },
   {
     name: 'Scheda video (GPU)',
+    label: 'Scheda video',
     art: `<rect x="3" y="12" width="4" height="40" fill="${G}"/>
       <rect x="7" y="13" width="54" height="31" rx="3" fill="${D}"/>${fan(21, 28.5, 11)}${fan(46, 28.5, 11)}
       <rect x="16" y="44" width="34" height="5" fill="${Y}"/>`,
@@ -98,6 +105,7 @@ const items = [
   },
   {
     name: 'Alimentatore',
+    label: 'Alimen\u00ADtatore',
     art: `<rect x="5" y="12" width="54" height="40" rx="3" fill="#3b4252"/>${fan(23, 32, 14, G)}
       <rect x="42" y="18" width="12" height="9" rx="1" fill="${K}"/><rect x="45" y="21" width="2" height="3" fill="${G}"/><rect x="49" y="21" width="2" height="3" fill="${G}"/>
       <rect x="44" y="32" width="8" height="7" rx="1" fill="${R}"/>
@@ -109,6 +117,7 @@ const items = [
   },
   {
     name: 'Case',
+    label: 'Case',
     art: `<rect x="16" y="4" width="32" height="54" rx="3" fill="${D}"/>
       <rect x="20" y="9" width="24" height="5" rx="1" fill="${M}"/><rect x="20" y="16" width="24" height="5" rx="1" fill="${M}"/>
       <circle cx="32" cy="28" r="3.5" fill="${B2}"/><circle cx="32" cy="28" r="1.4" fill="${D}"/>
@@ -121,6 +130,7 @@ const items = [
   },
   {
     name: 'Ventola',
+    label: 'Ventola',
     art: `<rect x="7" y="7" width="50" height="50" rx="7" fill="${D}"/>${fan(32, 32, 21)}
       <circle cx="12" cy="12" r="2" fill="${G}"/><circle cx="52" cy="12" r="2" fill="${G}"/><circle cx="12" cy="52" r="2" fill="${G}"/><circle cx="52" cy="52" r="2" fill="${G}"/>`,
     questions: [
@@ -130,6 +140,7 @@ const items = [
   },
   {
     name: 'Pasta termica',
+    label: 'Pasta termica',
     art: `<g transform="rotate(35 32 30)"><rect x="1" y="28" width="8" height="8" rx="1" fill="${M}"/><rect x="9" y="30.5" width="6" height="3" fill="${M}"/>
       <rect x="14" y="24" width="28" height="16" rx="3" fill="${L}" stroke="${M}" stroke-width="1.5"/><rect x="22" y="27" width="18" height="10" rx="1" fill="${G}"/>
       <path d="M42 27 L54 30 V34 L42 37 Z" fill="${M}"/></g>
@@ -141,6 +152,7 @@ const items = [
   },
   {
     name: 'Monitor',
+    label: 'Moni\u00ADtor',
     art: `<rect x="3" y="7" width="58" height="38" rx="3" fill="${D}"/><rect x="7" y="11" width="50" height="30" fill="${B}"/>
       <path d="M7 41 L25 24 L35 33 L46 22 L57 33 V41 Z" fill="${B2}"/><circle cx="18" cy="19" r="3.5" fill="${Y}"/>
       <rect x="29" y="45" width="6" height="8" fill="${M}"/><rect x="18" y="53" width="28" height="4" rx="2" fill="${M}"/>`,
@@ -151,6 +163,7 @@ const items = [
   },
   {
     name: 'Tastiera',
+    label: 'Tastie\u00ADra',
     art: `<rect x="2" y="17" width="60" height="31" rx="3" fill="${D}"/>
       ${times(3, (r) => times(9, (c) => `<rect x="${5.5 + c * 6.2 + (r % 2) * 1.5}" y="${21 + r * 6.5}" width="5" height="5" rx="1" fill="${L}"/>`))}
       <rect x="18" y="41" width="28" height="4" rx="1" fill="${L}"/>`,
@@ -161,6 +174,7 @@ const items = [
   },
   {
     name: 'Mouse',
+    label: 'Mouse',
     art: `<path d="M32 9 C32 3 44 2 50 4" stroke="${D}" stroke-width="2.5" fill="none"/>
       <rect x="17" y="9" width="30" height="48" rx="15" fill="${L}" stroke="${D}" stroke-width="2.5"/>
       <path d="M32 9 V27 M17 27 H47" stroke="${D}" stroke-width="2"/><rect x="30" y="14" width="4" height="9" rx="2" fill="${D}"/>`,
@@ -171,6 +185,7 @@ const items = [
   },
   {
     name: 'Cuffie',
+    label: 'Cuffie',
     art: `<path d="M13 40 V30 A19 19 0 0 1 51 30 V40" fill="none" stroke="${D}" stroke-width="5" stroke-linecap="round"/>
       <rect x="7" y="34" width="13" height="22" rx="6" fill="${R}"/><rect x="44" y="34" width="13" height="22" rx="6" fill="${R}"/>
       <rect x="16" y="37" width="5" height="16" rx="2.5" fill="${D}"/><rect x="43" y="37" width="5" height="16" rx="2.5" fill="${D}"/>`,
@@ -181,6 +196,7 @@ const items = [
   },
   {
     name: 'Webcam',
+    label: 'Web\u00ADcam',
     art: `<path d="M25 42 L19 57 H45 L39 42 Z" fill="${M}"/>
       <circle cx="32" cy="25" r="19" fill="${D}"/><circle cx="32" cy="25" r="11" fill="${B}"/><circle cx="32" cy="25" r="5.5" fill="${K}"/>
       <circle cx="29" cy="22" r="2" fill="${W}" opacity=".8"/><circle cx="45" cy="12" r="2.2" fill="${V}"/>`,
@@ -191,6 +207,7 @@ const items = [
   },
   {
     name: 'Microfono',
+    label: 'Micro\u00ADfono',
     art: `<path d="M17 28 A15 15 0 0 0 47 28" fill="none" stroke="${D}" stroke-width="3.5" stroke-linecap="round"/>
       <rect x="23" y="5" width="18" height="32" rx="9" fill="${G}" stroke="${D}" stroke-width="2.5"/>
       ${times(4, (i) => `<rect x="27" y="${11 + i * 5}" width="10" height="1.6" rx=".8" fill="${D}"/>`)}
@@ -202,6 +219,7 @@ const items = [
   },
   {
     name: 'Casse',
+    label: 'Casse',
     art: `${[5, 37].map((x) => `<rect x="${x}" y="9" width="22" height="46" rx="3" fill="${D}"/><circle cx="${x + 11}" cy="20" r="4.5" fill="${M}"/><circle cx="${x + 11}" cy="20" r="1.8" fill="${K}"/>
       <circle cx="${x + 11}" cy="39" r="9" fill="${M}"/><circle cx="${x + 11}" cy="39" r="4" fill="${K}"/>`).join('')}`,
     questions: [
@@ -211,6 +229,7 @@ const items = [
   },
   {
     name: 'Stampante',
+    label: 'Stam\u00ADpante',
     art: `<rect x="16" y="5" width="32" height="18" fill="${W}" stroke="${G}" stroke-width="1.5"/>
       <rect x="5" y="20" width="54" height="24" rx="4" fill="${M}"/><circle cx="51" cy="27" r="2.5" fill="${V}"/>
       <rect x="14" y="38" width="36" height="21" fill="${W}" stroke="${G}" stroke-width="1.5"/>
@@ -222,6 +241,7 @@ const items = [
   },
   {
     name: 'Chiavetta USB',
+    label: 'Chia\u00ADvetta USB',
     art: `<g transform="rotate(-35 32 32)"><rect x="8" y="21" width="32" height="22" rx="5" fill="${B}"/><circle cx="15" cy="32" r="2.6" fill="none" stroke="${W}" stroke-width="1.5"/>
       <rect x="40" y="24" width="17" height="16" fill="${L}" stroke="${G}" stroke-width="1.5"/>
       <rect x="46" y="28" width="4" height="3" fill="${D}"/><rect x="46" y="33" width="4" height="3" fill="${D}"/></g>`,
@@ -232,6 +252,7 @@ const items = [
   },
   {
     name: 'Cavo HDMI',
+    label: 'Cavo HDMI',
     art: `<path d="M2 48 C14 48 10 32 20 32" stroke="${D}" stroke-width="6" fill="none" stroke-linecap="round"/>
       <rect x="17" y="21" width="22" height="22" rx="3" fill="${D}"/>${text(28, 35, 6, W, 'HDMI')}
       <path d="M39 23 H61 V36 L57 41 H43 L39 36 Z" fill="${L}" stroke="${M}" stroke-width="1.5"/><rect x="43" y="29" width="14" height="4" fill="${K}"/>`,
@@ -242,6 +263,7 @@ const items = [
   },
   {
     name: 'Cavo di rete',
+    label: 'Cavo di rete',
     art: `<rect x="27" y="40" width="10" height="23" fill="${B}"/>
       <path d="M17 13 H47 V42 H17 Z" fill="#cfe3ff" stroke="${M}" stroke-width="2"/>
       ${['#f39c34', '#f39c34', '#2fa84f', '#4a78d6', '#4a78d6', '#2fa84f', '#8a5a2b', '#8a5a2b'].map((c, i) => `<rect x="${20.3 + i * 3}" y="24" width="2" height="17" fill="${c}"/><rect x="${20.3 + i * 3}" y="14" width="2" height="7" fill="${Y}"/>`).join('')}`,
@@ -252,6 +274,7 @@ const items = [
   },
   {
     name: 'Router',
+    label: 'Router',
     art: `<rect x="13" y="12" width="4" height="26" rx="2" fill="${D}"/><rect x="47" y="12" width="4" height="26" rx="2" fill="${D}"/>
       ${wifi(32, 26, B, 3)}
       <rect x="5" y="35" width="54" height="17" rx="4" fill="${D}"/>${times(5, (i) => `<circle cx="${18 + i * 7}" cy="43.5" r="2" fill="${V}"/>`)}`,
@@ -262,6 +285,7 @@ const items = [
   },
   {
     name: 'Scheda Wi-Fi',
+    label: 'Scheda Wi\u2011Fi',
     art: `${wifi(28, 30, B, 3.5)}
       <rect x="55" y="6" width="4" height="26" rx="2" fill="${D}"/><rect x="50" y="30" width="4" height="26" fill="${G}"/>
       <rect x="8" y="36" width="42" height="15" rx="2" fill="${P}"/><rect x="14" y="40" width="10" height="7" fill="${K}"/>
@@ -273,6 +297,7 @@ const items = [
   },
   {
     name: 'Masterizzatore DVD',
+    label: 'Lettore DVD',
     art: `<rect x="3" y="7" width="58" height="19" rx="2" fill="${D}"/><rect x="9" y="15" width="32" height="3" fill="${K}"/>
       <circle cx="52" cy="16.5" r="2" fill="${V}"/>
       <circle cx="32" cy="44" r="17" fill="${L}" stroke="${G}" stroke-width="1.5"/>
@@ -285,6 +310,7 @@ const items = [
   },
   {
     name: 'Batteria del BIOS',
+    label: 'Batte\u00ADria BIOS',
     art: `<circle cx="32" cy="34" r="23" fill="${G}"/><circle cx="32" cy="34" r="19" fill="${L}"/>
       ${text(32, 26, 13, M, '+')}${text(32, 41, 9, M, 'CR2032')}`,
     questions: [
@@ -294,6 +320,7 @@ const items = [
   },
   {
     name: 'Raffreddamento a liquido',
+    label: 'Raffr. liquido',
     art: `<path d="M19 27 C19 40 26 42 27 48" stroke="${B}" stroke-width="4.5" fill="none"/><path d="M45 27 C45 40 38 42 37 48" stroke="${B}" stroke-width="4.5" fill="none"/>
       <rect x="3" y="5" width="58" height="23" rx="3" fill="${D}"/>${fan(18, 16.5, 9.5)}${fan(46, 16.5, 9.5)}
       <rect x="21" y="45" width="22" height="15" rx="4" fill="${K}"/><circle cx="32" cy="52.5" r="4.5" fill="${B2}"/>`,
@@ -304,6 +331,7 @@ const items = [
   },
   {
     name: 'SSD M.2',
+    label: 'SSD M.2',
     art: `<rect x="7" y="24" width="52" height="16" rx="1.5" fill="${P}"/><rect x="2" y="24" width="6" height="16" fill="${Y}"/><rect x="2" y="34" width="6" height="2" fill="${P}"/>
       <rect x="14" y="27" width="14" height="10" rx="1" fill="${K}"/><rect x="31" y="27" width="14" height="10" rx="1" fill="${K}"/><rect x="48" y="28.5" width="5" height="7" fill="${M}"/>
       <circle cx="59" cy="32" r="3" fill="${Y}"/>${text(32, 18, 9, M, 'M.2')}`,
@@ -314,6 +342,7 @@ const items = [
   },
   {
     name: 'Hub USB',
+    label: 'Hub USB',
     art: `<path d="M50 32 H58 C60 32 61 34 61 36 V58" stroke="${D}" stroke-width="4" fill="none"/>
       <rect x="4" y="21" width="47" height="22" rx="5" fill="${D}"/>${times(3, (i) => `<rect x="${9 + i * 13}" y="29" width="10" height="6" rx="1" fill="${L}"/><rect x="${11 + i * 13}" y="31" width="6" height="2" fill="${M}"/>`)}
       <path d="M27 6 V17 M23 10 L27 6 L31 10 M27 13 L21 11 M27 15 L33 12" stroke="${M}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`,
@@ -324,6 +353,7 @@ const items = [
   },
   {
     name: 'Scanner',
+    label: 'Scan\u00ADner',
     art: `<path d="M8 23 L54 10 L57 16 L11 29 Z" fill="${G}"/>
       <rect x="5" y="27" width="54" height="24" rx="3" fill="${M}"/><rect x="9" y="31" width="46" height="8" fill="#cfe3ff"/>
       <rect x="9" y="34" width="46" height="2" fill="${V}"/><circle cx="51" cy="45" r="2.2" fill="${V}"/>`,
@@ -334,6 +364,7 @@ const items = [
   },
   {
     name: 'Gruppo di continuità (UPS)',
+    label: 'UPS',
     art: `<rect x="16" y="5" width="32" height="54" rx="3" fill="${D}"/><rect x="21" y="11" width="22" height="10" rx="1" fill="${V}"/>
       <rect x="23" y="27" width="15" height="9" rx="1" fill="none" stroke="${Y}" stroke-width="2"/><rect x="38" y="29.5" width="2.5" height="4" fill="${Y}"/>
       <rect x="25" y="29" width="7" height="5" fill="${Y}"/>
@@ -345,6 +376,7 @@ const items = [
   },
   {
     name: 'Gamepad',
+    label: 'Game\u00ADpad',
     art: `<path d="M14 21 H50 C58 21 62 34 61 44 C60 53 50 54 46 45 L42 39 H22 L18 45 C14 54 4 53 3 44 C2 34 6 21 14 21 Z" fill="${D}"/>
       <rect x="10" y="29" width="11" height="3.5" fill="${L}"/><rect x="13.75" y="25.25" width="3.5" height="11" fill="${L}"/>
       <circle cx="47" cy="26" r="2.4" fill="${Y}"/><circle cx="52" cy="31" r="2.4" fill="${R}"/><circle cx="42" cy="31" r="2.4" fill="${B2}"/><circle cx="47" cy="36" r="2.4" fill="${V}"/>
@@ -356,6 +388,7 @@ const items = [
   },
   {
     name: 'Scheda audio',
+    label: 'Scheda audio',
     art: `<rect x="6" y="17" width="44" height="28" rx="2" fill="${P}"/><rect x="14" y="45" width="26" height="5" fill="${Y}"/>
       <rect x="50" y="11" width="5" height="42" fill="${G}"/>
       <circle cx="52.5" cy="20" r="2.6" fill="${V}"/><circle cx="52.5" cy="28" r="2.6" fill="#ff8fb1"/><circle cx="52.5" cy="36" r="2.6" fill="${B2}"/>
@@ -367,6 +400,7 @@ const items = [
   },
   {
     name: 'Scheda SD',
+    label: 'Scheda SD',
     art: `<path d="M18 5 H40 L48 13 V59 H18 Z" fill="${D}"/>${times(6, (i) => `<rect x="${21 + i * 3.6}" y="8" width="2.4" height="8" fill="${Y}"/>`)}
       <rect x="15" y="28" width="3" height="9" fill="${L}"/>
       <rect x="21" y="24" width="24" height="28" rx="2" fill="${B}"/>${text(33, 42, 11, W, 'SD')}`,
@@ -377,6 +411,7 @@ const items = [
   },
   {
     name: 'Switch di rete',
+    label: 'Switch',
     art: `<path d="M12.5 28 C12.5 16 8 12 8 3" stroke="${B}" stroke-width="3.5" fill="none"/><path d="M30 28 C30 16 34 12 34 3" stroke="${Y}" stroke-width="3.5" fill="none"/>
       <path d="M47 28 C47 16 52 12 56 3" stroke="${R}" stroke-width="3.5" fill="none"/>
       <rect x="3" y="24" width="58" height="22" rx="3" fill="${M}"/>${times(6, (i) => `<rect x="${7 + i * 8.6}" y="30" width="7" height="7" fill="${K}"/><circle cx="${10.5 + i * 8.6}" cy="41.5" r="1.4" fill="${V}"/>`)}`,
@@ -387,6 +422,7 @@ const items = [
   },
   {
     name: 'Proiettore',
+    label: 'Proiet\u00ADtore',
     art: `<path d="M12 30 L2 10 H34 L24 30 Z" fill="${Y}" opacity=".55"/>
       <rect x="5" y="26" width="52" height="22" rx="6" fill="${L}" stroke="${M}" stroke-width="2"/>
       <circle cx="18" cy="37" r="8" fill="${D}"/><circle cx="18" cy="37" r="4" fill="${B2}"/>
@@ -399,6 +435,7 @@ const items = [
   },
   {
     name: 'Tavoletta grafica',
+    label: 'Tavo\u00ADletta',
     art: `<rect x="3" y="15" width="48" height="40" rx="4" fill="${D}"/><rect x="11" y="21" width="36" height="28" rx="1" fill="#4a5262"/>
       <path d="M15 41 C21 27 27 46 33 33 S42 30 44 26" stroke="${B2}" stroke-width="2.2" fill="none" stroke-linecap="round"/>
       <rect x="5" y="22" width="3" height="5" rx="1" fill="${M}"/><rect x="5" y="30" width="3" height="5" rx="1" fill="${M}"/>
@@ -412,6 +449,8 @@ const items = [
 
 export default {
   id: 'informatica',
+  // immagini PNG generate dai disegni qui sopra con tools/render-theme.mjs
+  images: 'assets/themes/informatica',
   name: 'Informatica',
   emoji: '💻',
   description: 'Componenti del PC al posto dei numeri, con domande per chiudere le caselle',

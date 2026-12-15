@@ -1,10 +1,10 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT, computeMarkWins,
-} from './src/tombola.js?v=8';
+} from './src/tombola.js?v=9';
 import {
-  THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, pickQuestion, questionView, isCorrect,
-} from './src/themes/index.js?v=8';
+  THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect,
+} from './src/themes/index.js?v=9';
 import qrcode from './vendor/qrcode.mjs';
 
 const PEER_PREFIX = 'tombola-gm-';
@@ -92,7 +92,7 @@ function themeCardHtml(card, theme, { drawn = [], last = null, label = '', tag =
       isClosed ? 'closed' : '', open ? 'open' : '', out && !isClosed && !open ? 'late' : '',
       open && fails[n] ? 'warn' : '', n === last ? 'just' : ''].filter(Boolean).join(' ');
     const badge = isClosed ? '<i class="tick">✓</i>' : open && fails[n] ? '<i class="bang">!</i>' : '';
-    return `<span class="${cls}" data-card="${esc(card.id ?? '')}" data-n="${n}" title="${esc(itemName(theme, n))}">${itemSvg(theme, n)}${badge}</span>`;
+    return `<span class="${cls}" data-card="${esc(card.id ?? '')}" data-n="${n}" title="${esc(itemName(theme, n))}">${itemSvg(theme, n)}<em>${esc(itemLabel(theme, n))}</em>${badge}</span>`;
   }).join('');
   const size = cardNumbers(card.grid).length;
   const status = card.exploded ? '<span class="tag boom-tag">💥 Esplosa</span>' : tag ? `<span class="tag">${esc(tag)}</span>` : '';
@@ -781,7 +781,7 @@ function renderMaster() {
 
   const board = Array.from({ length: st.total }, (_, i) => i + 1)
     .map((n) => (theme
-      ? `<span class="${drawnSet.has(n) ? 'out' : ''}${n === last ? ' just' : ''}" title="${esc(itemName(theme, n))}">${itemSvg(theme, n)}</span>`
+      ? `<span class="${drawnSet.has(n) ? 'out' : ''}${n === last ? ' just' : ''}" title="${esc(itemName(theme, n))}">${itemSvg(theme, n)}<em>${esc(itemLabel(theme, n))}</em></span>`
       : `<span class="${drawnSet.has(n) ? 'out' : ''}${n === last ? ' just' : ''}">${n}</span>`)).join('');
 
   app.innerHTML = `
