@@ -1,11 +1,11 @@
 // Registro dei temi della tombola tematica.
 // Per aggiungere un tema: crea un file come informatica.js (id, name, emoji,
-// description, items: [{ name, art, questions: [{ q, options, answer }] }])
-// e aggiungilo a THEMES qui sotto. Ogni oggetto prende il posto di un numero:
+// description, images, items: [{ name, label, art, questions: [{ q, options, answer }] }]),
+// genera le immagini con `node tools/render-theme.mjs <id>` e aggiungilo a THEMES qui sotto. Ogni oggetto prende il posto di un numero:
 // l'oggetto in posizione i della lista è il "numero" i + 1.
 // Servono almeno 9 × righe oggetti e, per ognuno, almeno una domanda
 // (meglio due: il secondo tentativo usa una domanda diversa).
-import informatica from './informatica.js?v=8';
+import informatica from './informatica.js?v=9';
 
 export const THEMES = Object.freeze({ [informatica.id]: informatica });
 
@@ -19,10 +19,20 @@ export function themeItem(theme, n) {
   return theme?.items[n - 1] ?? null;
 }
 
+const attr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+// Immagine dell'oggetto: il PNG del tema se c'è, altrimenti il disegno SVG.
 export function itemSvg(theme, n, cls = '') {
   const it = themeItem(theme, n);
   if (!it) return '';
-  return `<svg class="art ${cls}" viewBox="0 0 64 64" role="img" aria-label="${it.name.replace(/"/g, '&quot;')}">${it.art}</svg>`;
+  if (theme.images) return `<img class="art ${cls}" src="${theme.images}/${String(n).padStart(2, '0')}.png?v=9" alt="${attr(it.name)}" draggable="false">`;
+  return `<svg class="art ${cls}" viewBox="0 0 64 64" role="img" aria-label="${attr(it.name)}">${it.art}</svg>`;
+}
+
+// Nome breve da scrivere sotto l'immagine.
+export function itemLabel(theme, n) {
+  const it = themeItem(theme, n);
+  return it ? (it.label ?? it.name) : '';
 }
 
 function randInt(max) {
@@ -66,6 +76,7 @@ export function checkTheme(theme) {
     if (names.has(it.name)) errors.push(`nome ripetuto: ${it.name}`);
     names.add(it.name);
     if (!it.art) errors.push(`${it.name}: manca il disegno`);
+    if (it.label !== undefined && !it.label) errors.push(`${it.name}: nome breve vuoto`);
     if (!it.questions?.length) errors.push(`${it.name}: nessuna domanda`);
     it.questions?.forEach((q, k) => {
       if (!q.q || !Array.isArray(q.options) || q.options.length < 2) errors.push(`${it.name} #${k + 1}: domanda o risposte mancanti`);

@@ -52,3 +52,14 @@ test('premi tematici: contano solo le caselle chiuse, in ordine di chiusura', ()
   assert.equal(w.tombola.winners[0].cardId, 'a');
   assert.equal(w.r2.atDraw, 2);
 });
+
+test('ogni oggetto ha la sua immagine PNG', async () => {
+  const { existsSync } = await import('node:fs');
+  for (const t of Object.values(THEMES)) {
+    if (!t.images) continue;
+    t.items.forEach((_, i) => {
+      const f = new URL(`../${t.images}/${String(i + 1).padStart(2, '0')}.png`, import.meta.url);
+      assert.ok(existsSync(f), f.pathname);
+    });
+  }
+});
