@@ -5,11 +5,13 @@
 // l'oggetto in posizione i della lista è il "numero" i + 1.
 // Servono almeno 9 × righe oggetti e, per ognuno, almeno una domanda
 // (meglio due: il secondo tentativo usa una domanda diversa).
-import informatica from './informatica.js?v=12';
-import geografia from './geografia.js?v=12';
-import economia from './economia.js?v=12';
+import informatica from './informatica.js?v=13';
+import geografia from './geografia.js?v=13';
+import economia from './economia.js?v=13';
+import musica from './musica.js?v=13';
+import cinema from './cinema.js?v=13';
 
-export const THEMES = Object.freeze(Object.fromEntries([informatica, geografia, economia].map((t) => [t.id, t])));
+export const THEMES = Object.freeze(Object.fromEntries([informatica, geografia, economia, musica, cinema].map((t) => [t.id, t])));
 
 export const MAX_TRIES = 2; // al secondo errore la cartella esplode
 
@@ -27,7 +29,7 @@ const attr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').rep
 export function itemSvg(theme, n, cls = '') {
   const it = themeItem(theme, n);
   if (!it) return '';
-  if (theme.images) return `<img class="art ${cls}" src="${theme.images}/${String(n).padStart(2, '0')}.png?v=12" alt="${attr(it.name)}" draggable="false">`;
+  if (theme.images) return `<img class="art ${cls}" src="${theme.images}/${String(n).padStart(2, '0')}.png?v=13" alt="${attr(it.name)}" draggable="false">`;
   return `<svg class="art ${cls}" viewBox="0 0 64 64" role="img" aria-label="${attr(it.name)}">${it.art}</svg>`;
 }
 
