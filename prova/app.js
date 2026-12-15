@@ -12,20 +12,27 @@ const MASTER_KEY = 'tombola-master';
 const PLAYER_KEY = 'tombola-player';
 const PEER_OPTS = { debug: 1, ...(window.TOMBOLA_PEER_OPTS || {}) };
 
-// Relay TURN (Metered, piano gratuito): quando due telefoni non riescono a
-// collegarsi direttamente (reti diverse, dati mobili, Wi-Fi che isola i
-// dispositivi) i dati passano dal relay. Credenziali create nella dashboard
-// Metered (TURN Server → Credentials); si possono cambiare lì in qualsiasi momento.
-const TURN_USER = '3de57e1d38c1a3a679e7dc9b';
-const TURN_PASS = 'ycURxK3NRfzy+uBH';
-const ICE_SERVERS = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun.relay.metered.ca:80' },
-  ...['turn:standard.relay.metered.ca:80', 'turn:standard.relay.metered.ca:80?transport=tcp',
-    'turn:standard.relay.metered.ca:443', 'turns:standard.relay.metered.ca:443?transport=tcp']
-    .map((urls) => ({ urls, username: TURN_USER, credential: TURN_PASS })),
-];
-const peerOpts = () => (window.TOMBOLA_PEER_OPTS?.config ? PEER_OPTS : { ...PEER_OPTS, config: { iceServers: ICE_SERVERS } });
+// Relay TURN (Metered): quando due telefoni non riescono a collegarsi
+// direttamente (reti diverse, dati mobili, Wi-Fi che isola i dispositivi)
+// i dati passano dal relay. La apiKey è quella "per il browser" di Metered:
+// serve solo a chiedere credenziali temporanee, non è la chiave segreta.
+const TURN = { app: 'tombola', apiKey: '996433bde2f8394be3061d44e53a41faf563' };
+let ICE_SERVERS = null; // null = configurazione predefinita di PeerJS
+const iceReady = (async () => {
+  if (!TURN.app || !TURN.apiKey || window.TOMBOLA_PEER_OPTS?.config) return;
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 5000);
+    const r = await fetch(`https://${TURN.app}.metered.live/api/v1/turn/credentials?apiKey=${encodeURIComponent(TURN.apiKey)}`, { signal: ctl.signal });
+    clearTimeout(timer);
+    const list = r.ok ? await r.json() : null;
+    if (Array.isArray(list) && list.length) ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }, ...list];
+  } catch { /* senza relay si prova lo stesso il collegamento diretto */ }
+})();
+let iceDone = false;
+iceReady.then(() => { iceDone = true; });
+const peerOpts = () => (ICE_SERVERS ? { ...PEER_OPTS, config: { iceServers: ICE_SERVERS } } : PEER_OPTS);
+let peerGen = 0;
 const CONN_OPTS = { reliable: true, serialization: 'json' };
 
 const app = document.getElementById('app');
@@ -506,7 +513,13 @@ function startMaster() {
 
 function openMasterPeer() {
   if (M.peer && !M.peer.destroyed) M.peer.destroy();
+  M.peer = null;
   M.note = 'Collegamento…';
+  const gen = ++peerGen;
+  iceReady.then(() => { if (gen === peerGen && M.state) createMasterPeer(); });
+}
+
+function createMasterPeer() {
   const peer = new Peer(PEER_PREFIX + M.state.code, peerOpts());
   M.peer = peer;
   M.note = 'Collegamento…';
@@ -916,6 +929,7 @@ function scheduleRetry(ms = 3000) {
 function playerConnect() {
   if (P.ended) return;
   if (!P.peer || P.peer.destroyed) {
+    if (!iceDone) { iceReady.then(() => { if (!P.peer) playerConnect(); }); return; }
     const peer = new Peer(peerOpts());
     P.peer = peer;
     peer.on('open', () => openPlayerConn());
