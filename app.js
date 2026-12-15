@@ -1,13 +1,38 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
-  prizesFor, validateConfig, limits, DEFAULT_LAYOUT,
-} from './src/tombola.js?v=7';
+  prizesFor, validateConfig, limits, DEFAULT_LAYOUT, computeMarkWins,
+} from './src/tombola.js?v=13';
+import {
+  THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect,
+} from './src/themes/index.js?v=13';
 import qrcode from './vendor/qrcode.mjs';
 
 const PEER_PREFIX = 'tombola-gm-';
 const MASTER_KEY = 'tombola-master';
 const PLAYER_KEY = 'tombola-player';
 const PEER_OPTS = { debug: 1, ...(window.TOMBOLA_PEER_OPTS || {}) };
+
+// Relay TURN (Metered): quando due telefoni non riescono a collegarsi
+// direttamente (reti diverse, dati mobili, Wi-Fi che isola i dispositivi)
+// i dati passano dal relay. La apiKey è quella "per il browser" di Metered:
+// serve solo a chiedere credenziali temporanee, non è la chiave segreta.
+const TURN = { app: 'tombola', apiKey: '996433bde2f8394be3061d44e53a41faf563' };
+let ICE_SERVERS = null; // null = configurazione predefinita di PeerJS
+const iceReady = (async () => {
+  if (!TURN.app || !TURN.apiKey || window.TOMBOLA_PEER_OPTS?.config) return;
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 5000);
+    const r = await fetch(`https://${TURN.app}.metered.live/api/v1/turn/credentials?apiKey=${encodeURIComponent(TURN.apiKey)}`, { signal: ctl.signal });
+    clearTimeout(timer);
+    const list = r.ok ? await r.json() : null;
+    if (Array.isArray(list) && list.length) ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }, ...list];
+  } catch { /* senza relay si prova lo stesso il collegamento diretto */ }
+})();
+let iceDone = false;
+iceReady.then(() => { iceDone = true; });
+const peerOpts = () => (ICE_SERVERS ? { ...PEER_OPTS, config: { iceServers: ICE_SERVERS } } : PEER_OPTS);
+let peerGen = 0;
 const CONN_OPTS = { reliable: true, serialization: 'json' };
 
 const app = document.getElementById('app');
@@ -54,7 +79,7 @@ function winsList(wins, prizes, myId) {
     let who = '<span class="muted">—</span>';
     if (w) {
       const names = [...new Set(w.winners.map((x) => (x.playerId === myId ? 'Tu' : x.name)))];
-      who = `${esc(names.join(', '))} <span class="muted small">(col ${w.number})</span>`;
+      who = `${esc(names.join(', '))} <span class="muted small">(col ${esc(w.what ?? w.number)})</span>`;
     }
     return `<li class="${p === next ? 'next' : ''}"><span class="prize">${esc(p.label)}</span><span class="who">${who}</span></li>`;
   }).join('')}</ul>`;
@@ -68,6 +93,41 @@ function cardHtml(card, drawnSet, last, label, tag) {
   }).join('');
   const got = cardNumbers(card.grid).filter((n) => drawnSet.has(n)).length;
   return `<div class="card"><div class="head"><span>${esc(label)}</span>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}<span>${got}/${cardNumbers(card.grid).length}</span></div><div class="grid">${cells}</div></div>`;
+}
+
+// ---------- tombola tematica ----------
+const itemName = (theme, n) => themeItem(theme, n)?.name ?? String(n);
+
+// Cartella con le immagini. card: { id, grid, closed?, fails?, exploded?, since? }
+// opts: { drawn, last, label, tag, play } — play = il giocatore può toccare le caselle
+function themeCardHtml(card, theme, { drawn = [], last = null, label = '', tag = '', play = false, anim = false } = {}) {
+  const at = new Map(drawn.map((n, i) => [n, i]));
+  const closed = new Set(card.closed ?? []);
+  const fails = card.fails ?? {};
+  const cells = card.grid.flat().map((n) => {
+    if (n === null) return '<span class="empty"></span>';
+    const i = at.get(n);
+    const out = i !== undefined;
+    const isClosed = closed.has(n);
+    const open = play && out && !isClosed && !card.exploded && i >= (card.since ?? 0);
+    const cls = ['n', 'art-cell',
+      isClosed ? 'closed' : '', open ? 'open' : '', out && !isClosed && !open ? 'late' : '',
+      open && fails[n] ? 'warn' : '', n === last ? 'just' : ''].filter(Boolean).join(' ');
+    const badge = isClosed ? '<i class="tick">✓</i>' : open && fails[n] ? '<i class="bang">!</i>' : '';
+    return `<span class="${cls}" data-card="${esc(card.id ?? '')}" data-n="${n}" title="${esc(itemName(theme, n))}">${itemSvg(theme, n)}<em>${esc(itemLabel(theme, n))}</em>${badge}</span>`;
+  }).join('');
+  const size = cardNumbers(card.grid).length;
+  const status = card.exploded ? '<span class="tag boom-tag">💥 Esplosa</span>' : tag ? `<span class="tag">${esc(tag)}</span>` : '';
+  return `<div class="card theme-card${card.exploded ? ' exploded' : ''}${anim ? ' boom-anim' : ''}" data-id="${esc(card.id ?? '')}">
+    <div class="head"><span>${esc(label)}</span>${status}<span>${closed.size}/${size}</span></div>
+    <div class="grid">${cells}</div>
+    ${card.exploded ? '<div class="boom-stamp">💥 Cartella esplosa<small>non può più vincere</small></div>' : ''}</div>`;
+}
+
+function lastHtml(theme, last, emptyText) {
+  if (!last) return `<div class="num empty">${emptyText}</div>`;
+  if (!theme) return `<div class="num">${last}</div>`;
+  return `<div class="art-last">${itemSvg(theme, last)}</div><div class="art-name">${esc(itemName(theme, last))}</div>`;
 }
 
 function newPrizes(prizes, before, after) {
@@ -148,6 +208,105 @@ function confetti(amount = 140) {
       ctx.restore();
     }
     if (t < 3500) requestAnimationFrame(frame); else cv.remove();
+  };
+  requestAnimationFrame(frame);
+}
+
+// risposta giusta: din-don
+function playDing() {
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  const t0 = audioCtx.currentTime + 0.01;
+  [[880, 0], [1320, 0.11]].forEach(([f, st]) => {
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t0 + st);
+    g.gain.exponentialRampToValueAtTime(0.25, t0 + st + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + st + 0.35);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t0 + st); o.stop(t0 + st + 0.4);
+  });
+}
+
+// esplosione: rumore che si spegne + colpo basso
+function playBoom() {
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  const t0 = audioCtx.currentTime + 0.01;
+  const len = Math.floor(audioCtx.sampleRate * 1.6);
+  const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.5);
+  const noise = audioCtx.createBufferSource();
+  noise.buffer = buf;
+  const lp = audioCtx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(4000, t0);
+  lp.frequency.exponentialRampToValueAtTime(150, t0 + 1.4);
+  const ng = audioCtx.createGain();
+  ng.gain.value = 0.9;
+  noise.connect(lp); lp.connect(ng); ng.connect(audioCtx.destination);
+  noise.start(t0);
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(110, t0);
+  o.frequency.exponentialRampToValueAtTime(30, t0 + 0.6);
+  g.gain.setValueAtTime(0.9, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.8);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(t0); o.stop(t0 + 0.9);
+}
+
+// schegge e fiamme che partono dal centro di un rettangolo
+function explosion(rect) {
+  const cx = rect ? rect.left + rect.width / 2 : innerWidth / 2;
+  const cy = rect ? rect.top + rect.height / 2 : innerHeight / 2;
+  const flash = document.createElement('div');
+  flash.className = 'boom-flash';
+  flash.style.setProperty('--x', `${cx}px`);
+  flash.style.setProperty('--y', `${cy}px`);
+  flash.innerHTML = '<span>💥</span>';
+  document.body.appendChild(flash);
+  setTimeout(() => flash.remove(), 1400);
+  document.body.classList.remove('quake'); void document.body.offsetWidth; document.body.classList.add('quake');
+  setTimeout(() => document.body.classList.remove('quake'), 700);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const cv = document.createElement('canvas');
+  cv.className = 'confetti';
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = innerWidth, H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  document.body.appendChild(cv);
+  const ctx = cv.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const fire = ['#ffde59', '#ffb02e', '#ff7a1a', '#e8361c', '#b3261e'];
+  const parts = Array.from({ length: 170 }, (_, i) => {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 3 + Math.random() * 11;
+    const shard = i % 4 === 0;
+    return {
+      x: cx + (Math.random() - .5) * (rect?.width ?? 60) * .6, y: cy + (Math.random() - .5) * (rect?.height ?? 60) * .6,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 3, r: Math.random() * 6.28, vr: (Math.random() - .5) * .5,
+      s: shard ? 6 + Math.random() * 9 : 3 + Math.random() * 6, shard,
+      c: shard ? ['#3a3f4b', '#6b7385', '#fffdf8', '#2f8f4e'][i % 4 === 0 ? (i / 4) % 4 : 0] : fire[i % fire.length],
+    };
+  });
+  const start = performance.now();
+  const frame = (now) => {
+    const t = now - start;
+    ctx.clearRect(0, 0, W, H);
+    for (const p of parts) {
+      p.vy += p.shard ? 0.35 : 0.12; p.vx *= 0.97; p.vy *= 0.97;
+      p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - t / (p.shard ? 2000 : 1100));
+      ctx.translate(p.x, p.y); ctx.rotate(p.r);
+      ctx.fillStyle = p.c;
+      if (p.shard) { ctx.beginPath(); ctx.moveTo(-p.s / 2, -p.s / 3); ctx.lineTo(p.s / 2, 0); ctx.lineTo(-p.s / 4, p.s / 2); ctx.closePath(); ctx.fill(); }
+      else { ctx.beginPath(); ctx.arc(0, 0, p.s * Math.max(0.2, 1 - t / 1200), 0, 6.28); ctx.fill(); }
+      ctx.restore();
+    }
+    if (t < 2100) requestAnimationFrame(frame); else cv.remove();
   };
   requestAnimationFrame(frame);
 }
@@ -240,11 +399,17 @@ function renderCreate() {
   app.innerHTML = `
     <h1>Nuova partita</h1>
     <div class="panel">
-      <label for="total">Quanti numeri in tutto?</label>
+      <label>Tipo di tombola</label>
+      <div id="kind" class="kinds">
+        <label class="kind"><input type="radio" name="kind" value="" checked><span><b>🎱 Classica</b><small>Con i numeri, si segnano da soli</small></span></label>
+        ${Object.values(THEMES).map((t) => `<label class="kind"><input type="radio" name="kind" value="${esc(t.id)}"><span><b>${esc(t.emoji)} ${esc(t.name)}</b><small>${esc(t.description)}</small></span></label>`).join('')}
+      </div>
+      <p class="muted small hidden" id="kind-note"></p>
+      <label for="total" id="total-label">Quanti numeri in tutto?</label>
       <input id="total" type="number" inputmode="numeric" value="90">
       <label for="rows">Righe di ogni cartella</label>
       <input id="rows" type="number" inputmode="numeric" min="1" max="6" value="${DEFAULT_LAYOUT.rows}">
-      <label for="per">Numeri in ogni cartella</label>
+      <label for="per" id="per-label">Numeri in ogni cartella</label>
       <input id="per" type="number" inputmode="numeric" value="${DEFAULT_LAYOUT.perCard}">
       <p class="muted small" id="hint"></p>
       <div id="preview"></div>
@@ -259,6 +424,27 @@ function renderCreate() {
     </div>`;
   document.getElementById('back').onclick = renderHome;
   const val = (id) => Number(document.getElementById(id).value);
+  const kindTheme = () => getTheme(document.querySelector('#kind input:checked')?.value);
+  let classicTotal = 90;
+  document.querySelectorAll('#kind input').forEach((r) => { r.onchange = () => {
+    const theme = kindTheme();
+    const tot = document.getElementById('total');
+    const note = document.getElementById('kind-note');
+    if (theme) {
+      if (!tot.disabled) classicTotal = val('total');
+      tot.value = theme.items.length; tot.disabled = true;
+      document.getElementById('total-label').textContent = 'Immagini diverse in tutto (fisse per il tema)';
+      document.getElementById('per-label').textContent = 'Caselle in ogni cartella';
+      note.textContent = `${theme.items.length} immagini al posto dei numeri. Per chiudere una casella estratta il giocatore risponde a una domanda: se sbaglia ha un secondo tentativo, se sbaglia ancora la cartella esplode 💥 ed è fuori dal gioco.`;
+      note.classList.remove('hidden');
+    } else {
+      tot.disabled = false; tot.value = classicTotal;
+      document.getElementById('total-label').textContent = 'Quanti numeri in tutto?';
+      document.getElementById('per-label').textContent = 'Numeri in ogni cartella';
+      note.classList.add('hidden');
+    }
+    hint();
+  }; });
   const unchecked = new Set(); // premi tolti dal master, ricordati se cambia la cartella
   const renderPrizeChecks = (list) => {
     const box = document.getElementById('prizes');
@@ -272,12 +458,15 @@ function renderCreate() {
     if (!Number.isInteger(rows) || rows < 1 || rows > 6) { el.textContent = 'Le righe vanno da 1 a 6.'; document.getElementById('preview').innerHTML = ''; renderPrizeChecks(null); return; }
     const L = limits(rows);
     const pv = document.getElementById('preview');
-    let txt = `Con ${rows} ${rows === 1 ? 'riga' : 'righe'}: da ${L.perCard[0]} a ${L.perCard[1]} numeri per cartella, totale da ${L.total[0]} a ${L.total[1]}.`;
+    let txt = kindTheme()
+      ? `Con ${rows} ${rows === 1 ? 'riga' : 'righe'}: da ${L.perCard[0]} a ${L.perCard[1]} caselle per cartella${L.total[0] > val('total') ? ` (il tema ha ${val('total')} immagini: usa al massimo ${Math.floor(val('total') / 9)} righe)` : ''}.`
+      : `Con ${rows} ${rows === 1 ? 'riga' : 'righe'}: da ${L.perCard[0]} a ${L.perCard[1]} numeri per cartella, totale da ${L.total[0]} a ${L.total[1]}.`;
     try {
       validateConfig({ total: val('total'), rows, perCard: val('per') });
       renderPrizeChecks(prizesFor({ rows, perCard: val('per') }));
       const grid = generateCard(val('total'), { rows, perCard: val('per') });
-      pv.innerHTML = `${cardHtml({ grid }, new Set(), null, 'Esempio di cartella')}<p class="center" style="margin:0"><button type="button" class="ghost small" id="again">Mostra un'altra cartella</button></p>`;
+      const theme = kindTheme();
+      pv.innerHTML = `${theme ? themeCardHtml({ grid }, theme, { label: 'Esempio di cartella' }) : cardHtml({ grid }, new Set(), null, 'Esempio di cartella')}<p class="center" style="margin:0"><button type="button" class="ghost small" id="again">Mostra un'altra cartella</button></p>`;
       document.getElementById('again').onclick = hint;
     } catch (e) {
       renderPrizeChecks(null);
@@ -296,6 +485,8 @@ function renderCreate() {
     const prizeKeys = [...document.querySelectorAll('#prizes input:checked')].map((i) => i.value);
     if (!prizeKeys.length) { toast('Scegli almeno un premio'); return; }
     M.state = { code: randomCode(5), total, rows, perCard, prizeKeys, defaultCards: def, players: [], cards: [], drawn: [], created: Date.now() };
+    const theme = kindTheme();
+    if (theme) Object.assign(M.state, { theme: theme.id, marks: [], tries: {} });
     saveMaster();
     startMaster();
   };
@@ -309,6 +500,7 @@ const masterPrizes = () => {
   const chosen = keys ? all.filter((p) => keys.includes(p.key)) : all;
   return chosen.length ? chosen : all;
 };
+const themeOf = (st) => getTheme(st?.theme);
 const publicPrizes = (prizes) => prizes.map(({ key, label }) => ({ key, label }));
 
 function startMaster() {
@@ -321,7 +513,14 @@ function startMaster() {
 
 function openMasterPeer() {
   if (M.peer && !M.peer.destroyed) M.peer.destroy();
-  const peer = new Peer(PEER_PREFIX + M.state.code, PEER_OPTS);
+  M.peer = null;
+  M.note = 'Collegamento…';
+  const gen = ++peerGen;
+  iceReady.then(() => { if (gen === peerGen && M.state) createMasterPeer(); });
+}
+
+function createMasterPeer() {
+  const peer = new Peer(PEER_PREFIX + M.state.code, peerOpts());
   M.peer = peer;
   M.note = 'Collegamento…';
   peer.on('open', () => { M.online = true; M.note = ''; renderMaster(); });
@@ -336,7 +535,7 @@ function openMasterPeer() {
       // dopo un ricaricamento il server tiene il codice occupato per qualche secondo
       M.online = false; M.note = 'Riattivo la partita…'; renderMaster();
       peer.destroy();
-      setTimeout(() => { if (M.peer === peer) openMasterPeer(); }, 4000);
+      setTimeout(() => { if (M.peer === peer && M.state) openMasterPeer(); }, 4000);
     } else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) {
       M.online = false; M.note = 'Nessuna connessione, riprovo…'; renderMaster();
     } else {
@@ -347,7 +546,22 @@ function openMasterPeer() {
 
 function handleMasterConn(conn) {
   conn.on('data', (msg) => {
-    if (!msg || msg.t !== 'hello') return;
+    if (!msg || !M.state) return;
+    if (msg.t === 'hello') masterHello(conn, msg);
+    else if (conn.playerId && msg.t === 'ask') masterAsk(conn, msg);
+    else if (conn.playerId && msg.t === 'answer') masterAnswer(conn, msg);
+  });
+  const gone = () => {
+    if (conn.playerId && M.conns.get(conn.playerId) === conn) {
+      M.conns.delete(conn.playerId);
+      renderMaster();
+    }
+  };
+  conn.on('close', gone);
+  conn.on('error', gone);
+}
+
+function masterHello(conn, msg) {
     const st = M.state;
     let p = msg.token && st.players.find((x) => x.token === msg.token);
     if (!p) {
@@ -365,15 +579,61 @@ function handleMasterConn(conn) {
     conn.send({ t: 'welcome', playerId: p.id, token: p.token, name: p.name, code: st.code });
     sendState(p.id);
     renderMaster();
-  });
-  const gone = () => {
-    if (conn.playerId && M.conns.get(conn.playerId) === conn) {
-      M.conns.delete(conn.playerId);
-      renderMaster();
+}
+
+// ----- domande della tombola tematica (il master controlla le risposte) -----
+function closeError(card, n) {
+  const st = M.state;
+  if (!themeOf(st)) return 'In questa partita le caselle si segnano da sole';
+  if (!card) return 'Cartella non trovata';
+  if (card.exploded) return 'Questa cartella è esplosa';
+  if (!cardNumbers(card.grid).includes(n)) return 'Non è nella tua cartella';
+  const i = st.drawn.indexOf(n);
+  if (i < 0) return 'Non è ancora uscito';
+  if (i < (card.since ?? 0)) return 'È uscito prima che ricevessi questa cartella';
+  if (st.marks.some((m) => m.cardId === card.id && m.n === n)) return 'Casella già chiusa';
+  return null;
+}
+
+function masterAsk(conn, { cardId, n }) {
+  const st = M.state;
+  const card = st.cards.find((c) => c.id === cardId && c.playerId === conn.playerId);
+  const error = closeError(card, n);
+  if (error) { conn.send({ t: 'question', cardId, n, error }); return; }
+  const item = themeItem(themeOf(st), n);
+  const t = ((st.tries[cardId] ??= {})[n] ??= { fails: 0, pick: null });
+  if (!t.pick) { t.pick = pickQuestion(item); saveMaster(); }
+  conn.send({ t: 'question', cardId, n, attempt: t.fails + 1, max: MAX_TRIES, ...questionView(item, t.pick) });
+}
+
+function masterAnswer(conn, { cardId, n, choice }) {
+  const st = M.state;
+  const card = st.cards.find((c) => c.id === cardId && c.playerId === conn.playerId);
+  const t = st.tries[cardId]?.[n];
+  const error = closeError(card, n) || (!t?.pick && 'Domanda scaduta, riprova');
+  if (error) { conn.send({ t: 'result', cardId, n, error }); return; }
+  const item = themeItem(themeOf(st), n);
+  const player = st.players.find((p) => p.id === conn.playerId);
+  if (isCorrect(item, t.pick, choice)) {
+    st.marks.push({ cardId, n });
+    delete st.tries[cardId][n];
+    conn.send({ t: 'result', cardId, n, ok: true });
+  } else {
+    t.fails++;
+    const q = item.questions[t.pick.q];
+    if (t.fails >= MAX_TRIES) {
+      card.exploded = n;
+      delete st.tries[cardId][n];
+      conn.send({ t: 'result', cardId, n, ok: false, exploded: true, right: q.options[q.answer] });
+      toast(`💥 ${player?.name ?? '?'} ha fatto esplodere una cartella!`, 4000);
+    } else {
+      t.pick = pickQuestion(item, t.pick.q);
+      conn.send({ t: 'result', cardId, n, ok: false, attempt: t.fails + 1, max: MAX_TRIES, ...questionView(item, t.pick) });
     }
-  };
-  conn.on('close', gone);
-  conn.on('error', gone);
+  }
+  saveMaster();
+  announce(broadcast());
+  renderMaster();
 }
 
 function addCards(playerId, n) {
@@ -394,11 +654,13 @@ function computeWinsPublic() {
   const st = M.state;
   const names = Object.fromEntries(st.players.map((p) => [p.id, p.name]));
   const prizes = masterPrizes();
-  const raw = computeWins(st.cards, st.drawn, prizes);
+  const theme = themeOf(st);
+  const raw = theme ? computeMarkWins(st.cards, st.marks, prizes) : computeWins(st.cards, st.drawn, prizes);
   const out = {};
   for (const { key } of prizes) {
     const w = raw[key];
     out[key] = w && { number: w.number, atDraw: w.atDraw, winners: w.winners.map((x) => ({ ...x, name: names[x.playerId] ?? '?' })) };
+    if (w && theme) out[key].what = itemName(theme, w.number);
   }
   return out;
 }
@@ -410,7 +672,12 @@ function statePayload(pid, wins) {
     total: st.total,
     prizes: publicPrizes(masterPrizes()),
     drawn: st.drawn,
-    cards: st.cards.filter((c) => c.playerId === pid).map((c) => ({ id: c.id, grid: c.grid })),
+    cards: st.cards.filter((c) => c.playerId === pid).map((c) => (st.theme ? {
+      id: c.id, grid: c.grid, since: c.since ?? 0, exploded: !!c.exploded,
+      closed: st.marks.filter((m) => m.cardId === c.id).map((m) => m.n),
+      fails: Object.fromEntries(Object.entries(st.tries[c.id] ?? {}).filter(([, t]) => t.fails).map(([n, t]) => [n, t.fails])),
+    } : { id: c.id, grid: c.grid })),
+    ...(st.theme ? { theme: st.theme } : {}),
     wins,
     players: st.players.length,
   };
@@ -441,35 +708,49 @@ function masterDraw() {
   if (n === null) { toast('Numeri finiti!'); return; }
   st.drawn.push(n);
   saveMaster();
-  const wins = broadcast();
+  const theme = themeOf(st);
+  announce(broadcast(), theme ? itemName(theme, n) : String(n));
+  renderMaster();
+}
+
+// mostra e annuncia i premi appena vinti; `say` = cosa leggere prima (il numero estratto)
+function announce(wins, say = '') {
   const fresh = newPrizes(masterPrizes(), M.last, wins);
   M.last = wins;
-  let say = String(n);
   if (fresh.length) {
     const names = (p) => [...new Set(wins[p.key].winners.map((w) => w.name))];
     const msg = fresh.map((p) => `${p.label}: ${names(p).join(', ')}`).join(' · ');
     vibrate([100, 60, 100]);
-    say += '. ' + msg;
+    say = say ? `${say}. ${msg}` : msg;
     const big = fresh.some((p) => p.all);
     celebrate({ big });
     for (const p of fresh) {
       const who = names(p);
+      const w = wins[p.key];
       showPopup(`<div class="popup-emoji">${p.all ? '🏆' : '🎉'}</div>
         <div class="popup-prize">${esc(p.label)}!</div>
         <div class="popup-names">${who.map((n) => `<span>${esc(n)}</span>`).join('')}</div>
-        <div class="muted small">con il numero <b>${n}</b>${who.length > 1 ? ' · premio condiviso' : ''}</div>`);
+        <div class="muted small">${w.what ? `chiudendo <b>${esc(w.what)}</b>` : `con il numero <b>${w.number}</b>`}${who.length > 1 ? ' · premio condiviso' : ''}</div>`);
     }
     setTimeout(() => speak(say), big ? 1700 : 1000);
-  } else speak(say);
-  renderMaster();
+  } else if (say) speak(say);
 }
 
 function masterUndo() {
   const st = M.state;
   if (!st.drawn.length) return;
   const n = st.drawn[st.drawn.length - 1];
-  if (!confirm(`Annullare l'ultimo numero estratto (${n})?`)) return;
+  const theme = themeOf(st);
+  if (!confirm(`Annullare l'ultima estrazione (${theme ? itemName(theme, n) : n})?`)) return;
   st.drawn.pop();
+  if (theme) {
+    // tolgo anche le caselle chiuse, i tentativi e le esplosioni su quell'oggetto
+    st.marks = st.marks.filter((m) => m.n !== n);
+    for (const c of st.cards) {
+      if (st.tries[c.id]) delete st.tries[c.id][n];
+      if (c.exploded === n) delete c.exploded;
+    }
+  }
   // le cartelle date dopo quell'estrazione restano valide da adesso
   for (const c of st.cards) if ((c.since ?? 0) > st.drawn.length) c.since = st.drawn.length;
   saveMaster();
@@ -510,13 +791,16 @@ function renderMaster() {
   const next = nextPrize(wins, prizes);
   const url = joinUrl(st.code);
   const cardCount = (pid) => st.cards.filter((c) => c.playerId === pid).length;
+  const boomCount = (pid) => st.cards.filter((c) => c.playerId === pid && c.exploded).length;
   const done = st.drawn.length >= st.total;
+  const theme = themeOf(st);
 
   const players = st.players.length
     ? `<ul class="players">${st.players.map((p) => `
         <li>
           <span class="dot ${M.conns.has(p.id) ? 'on' : ''}"></span>
           <span class="name">${esc(p.name)}</span>
+          ${boomCount(p.id) ? `<span class="boom-count" title="Cartelle esplose">💥${boomCount(p.id)}</span>` : ''}
           ${started ? '' : `<button class="round secondary" data-minus="${p.id}" ${cardCount(p.id) ? '' : 'disabled'}>−</button>`}
           <span class="count">${cardCount(p.id)}</span>
           <button class="round secondary" data-plus="${p.id}">+</button>
@@ -525,7 +809,9 @@ function renderMaster() {
     : '<p class="muted">Ancora nessuno. Fai inquadrare il QR qui sopra.</p>';
 
   const board = Array.from({ length: st.total }, (_, i) => i + 1)
-    .map((n) => `<span class="${drawnSet.has(n) ? 'out' : ''}${n === last ? ' just' : ''}">${n}</span>`).join('');
+    .map((n) => (theme
+      ? `<span class="${drawnSet.has(n) ? 'out' : ''}${n === last ? ' just' : ''}" title="${esc(itemName(theme, n))}">${itemSvg(theme, n)}<em>${esc(itemLabel(theme, n))}</em></span>`
+      : `<span class="${drawnSet.has(n) ? 'out' : ''}${n === last ? ' just' : ''}">${n}</span>`)).join('');
 
   app.innerHTML = `
     <div class="row spread">
@@ -546,26 +832,26 @@ function renderMaster() {
     <div class="panel">
       <div class="row spread"><h2 style="margin:0">Giocatori (${st.players.length})</h2>
         <span class="muted small">${st.cards.length} cartelle</span></div>
-      <p class="muted small" style="margin:4px 0 0">${st.total} numeri · cartelle da ${layoutOf(st).perCard} numeri su ${layoutOf(st).rows} ${layoutOf(st).rows === 1 ? 'riga' : 'righe'}</p>
+      <p class="muted small" style="margin:4px 0 0">${theme ? `Tombola ${esc(theme.emoji)} ${esc(theme.name)} · cartelle da ${layoutOf(st).perCard} caselle` : `${st.total} numeri · cartelle da ${layoutOf(st).perCard} numeri`} su ${layoutOf(st).rows} ${layoutOf(st).rows === 1 ? 'riga' : 'righe'}</p>
       ${players}
     </div>
 
     <div class="panel">
       <div class="last">
-        ${last ? `<div class="num">${last}</div>` : '<div class="num empty">nessun numero</div>'}
+        ${lastHtml(theme, last, theme ? 'nessuna estrazione' : 'nessun numero')}
         <div class="muted small" style="margin-top:6px">${st.drawn.length} / ${st.total} estratti${next ? ` · si gioca per <b>${esc(next.label)}</b>` : ' · partita finita'}</div>
       </div>
-      <button id="draw" class="big" ${done || !st.cards.length ? 'disabled' : ''}>${started ? 'Estrai' : 'Inizia: estrai il primo numero'}</button>
+      <button id="draw" class="big" ${done || !st.cards.length ? 'disabled' : ''}>${started ? 'Estrai' : `Inizia: estrai ${theme ? 'la prima immagine' : 'il primo numero'}`}</button>
       ${!st.cards.length ? '<p class="muted small center">Serve almeno una cartella per iniziare.</p>' : ''}
       <div class="row spread" style="margin-top:8px">
-        <label class="switch"><input type="checkbox" id="voice" ${M.voice ? 'checked' : ''}> Leggi i numeri ad alta voce</label>
+        <label class="switch"><input type="checkbox" id="voice" ${M.voice ? 'checked' : ''}> Leggi ${theme ? 'le estrazioni' : 'i numeri'} ad alta voce</label>
         <button id="undo" class="ghost" ${started ? '' : 'disabled'}>Annulla ultimo</button>
       </div>
     </div>
 
     <div class="panel"><h2 style="margin-top:0">Vincite</h2>${winsList(wins, prizes)}</div>
 
-    <div class="panel"><h2 style="margin-top:0">Tabellone</h2><div class="board">${board}</div></div>
+    <div class="panel"><h2 style="margin-top:0">Tabellone</h2><div class="board${theme ? ' art-board' : ''}">${board}</div></div>
 
     <p class="center"><button id="end" class="ghost">Chiudi partita</button></p>`;
 
@@ -594,7 +880,10 @@ function renderMaster() {
 // =====================================================================
 // GIOCATORE
 // =====================================================================
-const P = { session: null, peer: null, conn: null, state: null, playerId: null, status: 'connecting', retry: null, openTimer: null, ended: false };
+const P = {
+  session: null, peer: null, conn: null, state: null, playerId: null, status: 'connecting', retry: null, openTimer: null, ended: false,
+  quiz: null, boomed: new Set(), boomAnim: new Set(),
+};
 
 function renderJoin(code) {
   const pl = load(PLAYER_KEY);
@@ -640,7 +929,8 @@ function scheduleRetry(ms = 3000) {
 function playerConnect() {
   if (P.ended) return;
   if (!P.peer || P.peer.destroyed) {
-    const peer = new Peer(PEER_OPTS);
+    if (!iceDone) { iceReady.then(() => { if (!P.peer) playerConnect(); }); return; }
+    const peer = new Peer(peerOpts());
     P.peer = peer;
     peer.on('open', () => openPlayerConn());
     peer.on('disconnected', () => { if (P.peer === peer) scheduleRetry(); });
@@ -694,10 +984,23 @@ function handlePlayerMsg(msg) {
     save(PLAYER_KEY, P.session);
     P.status = 'online';
     renderPlayer();
+  } else if (msg.t === 'question') {
+    onQuestion(msg);
+  } else if (msg.t === 'result') {
+    onResult(msg);
   } else if (msg.t === 'state') {
     const prev = P.state;
     P.state = msg;
     P.status = 'online';
+    // cartelle esplose: l'animazione parte una volta sola (non a chi rientra)
+    const newBooms = [];
+    for (const c of msg.cards) {
+      if (!c.exploded) { P.boomed.delete(c.id); continue; }
+      if (P.boomed.has(c.id)) continue;
+      if (prev && P.quiz?.cardId !== c.id) newBooms.push(c.id);
+      else if (!prev) P.boomed.add(c.id);
+    }
+    if (P.quiz && msg.cards.find((c) => c.id === P.quiz.cardId)?.exploded && !P.quiz.exploding) closeQuiz();
     const last = msg.drawn[msg.drawn.length - 1];
     const prevLast = prev?.drawn[prev.drawn.length - 1];
     if (prev && last && last !== prevLast && msg.drawn.length > prev.drawn.length) {
@@ -716,7 +1019,9 @@ function handlePlayerMsg(msg) {
       if (fresh.length) celebrate({ big: fresh.some((p) => p.key === 'tombola'), mine: mineAny });
     }
     renderPlayer();
+    newBooms.forEach(boom);
   } else if (msg.t === 'ended') {
+    closeQuiz();
     P.ended = true;
     clearTimeout(P.retry); P.retry = null;
     localStorage.removeItem(PLAYER_KEY);
@@ -732,6 +1037,103 @@ document.addEventListener('visibilitychange', () => {
     playerConnect();
   }
 });
+
+// ----- domande e esplosioni (tombola tematica) -----
+function askQuestion(cardId, n) {
+  if (!P.conn?.open) { toast('Non sei collegato al master'); return; }
+  const theme = getTheme(P.state?.theme);
+  closeQuiz();
+  const el = document.createElement('div');
+  el.className = 'popup-back quiz-back';
+  el.innerHTML = `<div class="popup quiz" role="dialog" aria-modal="true">
+    <div class="quiz-item">${itemSvg(theme, n)}<b>${esc(itemName(theme, n))}</b></div>
+    <div class="quiz-body"><p class="muted">Arriva la domanda…</p></div>
+    <button class="ghost" id="quiz-close">Chiudi</button></div>`;
+  document.body.appendChild(el);
+  el.querySelector('#quiz-close').onclick = closeQuiz;
+  P.quiz = { cardId, n, el, busy: false, exploding: false };
+  P.conn.send({ t: 'ask', cardId, n });
+}
+
+function closeQuiz() {
+  P.quiz?.el.remove();
+  P.quiz = null;
+}
+
+function quizFor(msg) {
+  const q = P.quiz;
+  return q && q.cardId === msg.cardId && q.n === msg.n ? q : null;
+}
+
+function showQuestion(q, msg, note = '') {
+  const last = msg.attempt >= msg.max;
+  q.busy = false;
+  q.el.querySelector('.quiz-body').innerHTML = `
+    ${note}
+    <div class="quiz-try${last ? ' last' : ''}">${last ? '⚠️ Ultimo tentativo: se sbagli la cartella esplode!' : `Tentativo ${msg.attempt} di ${msg.max}`}</div>
+    <p class="quiz-q">${esc(msg.text)}</p>
+    <div class="quiz-options">${msg.options.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join('')}</div>`;
+  q.el.querySelectorAll('.opt').forEach((b) => { b.onclick = () => {
+    if (q.busy || !P.conn?.open) return;
+    q.busy = true;
+    q.choice = Number(b.dataset.i);
+    b.classList.add('chosen');
+    q.el.querySelectorAll('.opt').forEach((x) => { x.disabled = true; });
+    P.conn.send({ t: 'answer', cardId: q.cardId, n: q.n, choice: q.choice });
+  }; });
+}
+
+function onQuestion(msg) {
+  const q = quizFor(msg);
+  if (!q) return;
+  if (msg.error) { closeQuiz(); toast(msg.error); return; }
+  showQuestion(q, msg);
+}
+
+function onResult(msg) {
+  const q = quizFor(msg);
+  if (!q) return;
+  if (msg.error) { closeQuiz(); toast(msg.error); return; }
+  const chosen = q.el.querySelector(`.opt[data-i="${q.choice}"]`);
+  if (msg.ok) {
+    chosen?.classList.add('right');
+    q.el.querySelector('.quiz-body').insertAdjacentHTML('afterbegin', '<div class="quiz-verdict ok">✅ Giusto! Casella chiusa</div>');
+    playDing(); vibrate(60);
+    setTimeout(() => { if (P.quiz === q) closeQuiz(); }, 1100);
+  } else if (msg.exploded) {
+    q.exploding = true;
+    chosen?.classList.add('wrong');
+    q.el.querySelector('.quiz-body').insertAdjacentHTML('afterbegin',
+      `<div class="quiz-verdict bad">❌ Sbagliato di nuovo!<small>La risposta giusta era: <b>${esc(msg.right)}</b></small></div>`);
+    vibrate([80, 60, 80]);
+    setTimeout(() => { if (P.quiz === q) closeQuiz(); boom(msg.cardId); }, 2000);
+  } else {
+    chosen?.classList.add('wrong');
+    vibrate([80, 60, 80]);
+    q.busy = true;
+    setTimeout(() => {
+      if (P.quiz !== q) return;
+      showQuestion(q, msg, '<div class="quiz-verdict bad">❌ Sbagliato! Hai un secondo tentativo con un\'altra domanda</div>');
+    }, 900);
+  }
+}
+
+function boom(cardId) {
+  if (P.boomed.has(cardId)) return;
+  P.boomed.add(cardId);
+  P.boomAnim.add(cardId);
+  setTimeout(() => P.boomAnim.delete(cardId), 1600);
+  const el = app.querySelector(`.card[data-id="${CSS.escape(cardId)}"]`);
+  if (el) {
+    el.classList.remove('boom-anim'); void el.offsetWidth; el.classList.add('boom-anim');
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  setTimeout(() => {
+    playBoom();
+    vibrate([400, 100, 600]);
+    explosion(app.querySelector(`.card[data-id="${CSS.escape(cardId)}"]`)?.getBoundingClientRect());
+  }, el ? 350 : 0);
+}
 
 function renderPlayer() {
   const s = P.state;
@@ -767,9 +1169,11 @@ function renderPlayer() {
     return;
   }
 
+  const theme = getTheme(s.theme);
   const drawnSet = new Set(s.drawn);
   const last = s.drawn[s.drawn.length - 1];
   const recent = s.drawn.slice(-8, -1).reverse();
+  const openCells = theme ? s.cards.reduce((a, c) => a + (c.exploded ? 0 : s.drawn.filter((n, i) => i >= (c.since ?? 0) && cardNumbers(c.grid).includes(n) && !c.closed.includes(n)).length), 0) : 0;
   const next = nextPrize(s.wins, s.prizes);
   const cardTags = {};
   for (const p of s.prizes) for (const w of s.wins[p.key]?.winners ?? []) if (w.playerId === P.playerId) cardTags[w.cardId] = p.label;
@@ -778,21 +1182,39 @@ function renderPlayer() {
 
   app.innerHTML = `${head}
     <div class="last">
-      ${last ? `<div class="num">${last}</div>` : '<div class="num empty">in attesa</div>'}
+      ${lastHtml(theme, last, 'in attesa')}
       <div class="muted small" style="margin-top:6px">${s.drawn.length} / ${s.total} estratti${next ? ` · si gioca per <b>${esc(next.label)}</b>` : ' · partita finita'}</div>
-      ${recent.length ? `<div class="recent">${recent.map((n) => `<span>${n}</span>`).join('')}</div>` : ''}
+      ${recent.length ? `<div class="recent${theme ? ' art-recent' : ''}">${recent.map((n) => `<span${theme ? ` title="${esc(itemName(theme, n))}"` : ''}>${theme ? itemSvg(theme, n) : n}</span>`).join('')}</div>` : ''}
     </div>
     ${myWins.length ? `<div class="banner">🎉 Hai vinto: ${myWins.map((p) => esc(p.label)).join(', ')}</div>` : ''}
+    ${theme && s.cards.length ? `<div class="theme-hint${openCells ? ' on' : ''}">${s.cards.every((c) => c.exploded)
+      ? `💥 ${s.cards.length === 1 ? 'La tua cartella è esplosa' : 'Le tue cartelle sono esplose'}: puoi seguire la partita, ma non puoi più vincere.`
+      : openCells
+      ? `👆 Hai ${openCells === 1 ? 'una casella' : `${openCells} caselle`} da chiudere: tocca${openCells === 1 ? 'la' : 'le'} e rispondi alla domanda`
+      : 'Quando esce un\'immagine della tua cartella, toccala e rispondi alla domanda. Due errori e la cartella esplode 💥'}</div>` : ''}
     ${s.cards.length
-      ? s.cards.map((c, i) => cardHtml(c, drawnSet, last, `Cartella ${i + 1}`, cardTags[c.id])).join('')
+      ? s.cards.map((c, i) => (theme
+        ? themeCardHtml(c, theme, { drawn: s.drawn, last, label: `Cartella ${i + 1}`, tag: cardTags[c.id], play: true, anim: P.boomAnim.has(c.id) })
+        : cardHtml(c, drawnSet, last, `Cartella ${i + 1}`, cardTags[c.id]))).join('')
       : '<div class="panel center"><p>Sei dentro! Aspetta che il master ti dia le cartelle.</p></div>'}
     <div class="panel"><h2 style="margin-top:0">Vincite</h2>${winsList(s.wins, s.prizes, P.playerId)}</div>
     <p class="center"><button id="leave" class="ghost">Esci dalla partita</button></p>`;
   document.getElementById('leave').onclick = playerLeave;
+  if (theme) {
+    app.querySelectorAll('.theme-card .art-cell').forEach((el) => { el.onclick = () => {
+      const n = Number(el.dataset.n);
+      if (el.classList.contains('open')) askQuestion(el.dataset.card, n);
+      else if (el.classList.contains('closed')) toast(`${itemName(theme, n)}: casella già chiusa ✓`);
+      else if (el.closest('.exploded')) toast('Questa cartella è esplosa 💥');
+      else if (el.classList.contains('late')) toast('È uscita prima che ricevessi questa cartella');
+      else toast(`${itemName(theme, n)}: non è ancora uscita`);
+    }; });
+  }
 }
 
 function playerLeave() {
   if (!confirm('Uscire dalla partita? Potrai rientrare con lo stesso codice.')) return;
+  closeQuiz();
   P.ended = true;
   clearTimeout(P.retry); P.retry = null;
   try { P.peer?.destroy(); } catch { /* niente */ }

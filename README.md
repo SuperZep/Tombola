@@ -5,6 +5,8 @@ Web app per giocare a tombola dai telefoni, senza server né database.
 - **Master**: crea la partita, sceglie quanti numeri usare (90 è il classico), quante righe e quanti numeri ha ogni cartella (classico: 3 righe, 15 numeri), decide quante cartelle dare a ogni giocatore ed estrae i numeri.
 - **Giocatori**: inquadrano il QR (o scrivono il codice), mettono il nome e vedono le loro cartelle; i numeri si segnano da soli e la app annuncia ambo, terno, quaterna, cinquina e tombola.
 
+- **Tombola tematica** (💻 Informatica, 🌍 Geografia, 💶 Economia aziendale, 🎵 Musica, 🎬 Cinema; Geografia ed Economia pensati per il biennio dell'ITES): al posto dei numeri ci sono immagini a tema con il loro nome. Quando esce un'immagine della sua cartella il giocatore la tocca e risponde a una domanda a scelta multipla; se sbaglia ha un secondo tentativo con un'altra domanda, se sbaglia ancora la cartella esplode ed è fuori dal gioco. Le risposte le controlla il telefono del master.
+
 Il telefono del master fa da server: i giocatori si collegano direttamente a lui (WebRTC con [PeerJS](https://peerjs.com)). Se il master chiude la pagina la partita si ferma; riaprendola con "Riprendi partita" i giocatori si ricollegano da soli.
 
 ## Sviluppo
@@ -14,4 +16,4 @@ npm test                      # test della logica (Node 20+)
 python3 -m http.server 8000   # prova in locale su http://localhost:8000
 ```
 
-La logica di gioco è in `src/tombola.js`. Le librerie in `vendor/` sono PeerJS 1.5.5 (MIT) e qrcode-generator 2.0.4 (MIT).
+La logica di gioco è in `src/tombola.js`. I temi sono in `src/themes/`: per aggiungerne uno basta creare un file come `geografia.js` (disegni SVG, nomi brevi e domande), generare le immagini con `node tools/render-theme.mjs <tema>` e `python3 tools/shrink-png.py assets/themes/<tema>`, e registrarlo in `src/themes/index.js`; i test controllano che ogni tema sia ben formato. Le librerie in `vendor/` sono PeerJS 1.5.5 (MIT) e qrcode-generator 2.0.4 (MIT).

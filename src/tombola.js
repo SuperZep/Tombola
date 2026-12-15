@@ -212,3 +212,29 @@ export function computeWins(cards, drawn, prizes = prizesFor()) {
 export function nextPrize(wins, prizes = prizesFor()) {
   return prizes.find((p) => !wins[p.key]) ?? null;
 }
+
+// Tombola tematica: una casella conta solo quando il giocatore l'ha "chiusa"
+// rispondendo alla domanda. `marks` = caselle chiuse in ordine di tempo:
+// [{ cardId, n }]. Le cartelle esplose non ricevono altre chiusure, ma tengono
+// i premi già vinti. Ogni premio va alla prima cartella che lo raggiunge.
+// Restituisce lo stesso formato di computeWins (atDraw = numero della chiusura).
+export function computeMarkWins(cards, marks, prizes = prizesFor()) {
+  const result = Object.fromEntries(prizes.map((p) => [p.key, null]));
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  const closed = new Map(cards.map((c) => [c.id, new Set()]));
+  for (let i = 0; i < marks.length; i++) {
+    const { cardId, n } = marks[i];
+    const card = byId.get(cardId);
+    if (!card) continue;
+    closed.get(cardId).add(n);
+    const pending = prizes.filter((p) => result[p.key] === null);
+    if (pending.length === 0) break;
+    const s = cardStats(card.grid, closed.get(cardId));
+    for (const p of pending) {
+      if (p.all ? s.full : s.best >= p.row) {
+        result[p.key] = { atDraw: i + 1, number: n, winners: [{ cardId, playerId: card.playerId }] };
+      }
+    }
+  }
+  return result;
+}
