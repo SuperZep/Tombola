@@ -5,9 +5,11 @@
 // l'oggetto in posizione i della lista è il "numero" i + 1.
 // Servono almeno 9 × righe oggetti e, per ognuno, almeno una domanda
 // (meglio due: il secondo tentativo usa una domanda diversa).
-import informatica from './informatica.js?v=9';
+import informatica from './informatica.js?v=12';
+import geografia from './geografia.js?v=12';
+import economia from './economia.js?v=12';
 
-export const THEMES = Object.freeze({ [informatica.id]: informatica });
+export const THEMES = Object.freeze(Object.fromEntries([informatica, geografia, economia].map((t) => [t.id, t])));
 
 export const MAX_TRIES = 2; // al secondo errore la cartella esplode
 
@@ -25,14 +27,36 @@ const attr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').rep
 export function itemSvg(theme, n, cls = '') {
   const it = themeItem(theme, n);
   if (!it) return '';
-  if (theme.images) return `<img class="art ${cls}" src="${theme.images}/${String(n).padStart(2, '0')}.png?v=9" alt="${attr(it.name)}" draggable="false">`;
+  if (theme.images) return `<img class="art ${cls}" src="${theme.images}/${String(n).padStart(2, '0')}.png?v=12" alt="${attr(it.name)}" draggable="false">`;
   return `<svg class="art ${cls}" viewBox="0 0 64 64" role="img" aria-label="${attr(it.name)}">${it.art}</svg>`;
+}
+
+// Trattini morbidi in sillabe "all'italiana" (approssimate) nelle parole lunghe,
+// così nelle caselle strette le parole vanno a capo col trattino e non a caso.
+const VOW = /[aeiouàèéìòù]/i;
+export function softHyphens(word) {
+  word = word.replace(/\u00AD/g, '');
+  if (word.length < 6 || /[^a-zàèéìòù]/i.test(word)) return word;
+  let out = '';
+  for (let i = 0; i < word.length; i++) {
+    out += word[i];
+    const a = word[i], b = word[i + 1], c = word[i + 2];
+    if (i < 1 || i > word.length - 3 || !b || !c) continue;
+    const C1 = !VOW.test(a) && VOW.test(word[i - 1]) && !VOW.test(b) && VOW.test(c);
+    const split = (VOW.test(a) && !VOW.test(b) && VOW.test(c)) // ca-to
+      || (C1 && a.toLowerCase() === b.toLowerCase()) // car-rel-lo
+      || (C1 && a.toLowerCase() !== 's' && !/[lrh]/i.test(b) && !/gn/i.test(a + b)) // mer-ca-to
+      || (VOW.test(word[i - 1]) && !VOW.test(a) && !VOW.test(b) && !VOW.test(c) && VOW.test(word[i + 3] ?? '') && /[lr]/i.test(c)); // con-trat-to
+    if (split) out += '\u00AD';
+  }
+  return out;
 }
 
 // Nome breve da scrivere sotto l'immagine.
 export function itemLabel(theme, n) {
   const it = themeItem(theme, n);
-  return it ? (it.label ?? it.name) : '';
+  if (!it) return '';
+  return (it.label ?? it.name).split(' ').map(softHyphens).join(' ');
 }
 
 function randInt(max) {
