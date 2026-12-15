@@ -11,6 +11,21 @@ const PEER_PREFIX = 'tombola-gm-';
 const MASTER_KEY = 'tombola-master';
 const PLAYER_KEY = 'tombola-player';
 const PEER_OPTS = { debug: 1, ...(window.TOMBOLA_PEER_OPTS || {}) };
+
+// Relay TURN (Metered, piano gratuito): quando due telefoni non riescono a
+// collegarsi direttamente (reti diverse, dati mobili, Wi-Fi che isola i
+// dispositivi) i dati passano dal relay. Credenziali create nella dashboard
+// Metered (TURN Server → Credentials); si possono cambiare lì in qualsiasi momento.
+const TURN_USER = '3de57e1d38c1a3a679e7dc9b';
+const TURN_PASS = 'ycURxK3NRfzy+uBH';
+const ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun.relay.metered.ca:80' },
+  ...['turn:standard.relay.metered.ca:80', 'turn:standard.relay.metered.ca:80?transport=tcp',
+    'turn:standard.relay.metered.ca:443', 'turns:standard.relay.metered.ca:443?transport=tcp']
+    .map((urls) => ({ urls, username: TURN_USER, credential: TURN_PASS })),
+];
+const peerOpts = () => (window.TOMBOLA_PEER_OPTS?.config ? PEER_OPTS : { ...PEER_OPTS, config: { iceServers: ICE_SERVERS } });
 const CONN_OPTS = { reliable: true, serialization: 'json' };
 
 const app = document.getElementById('app');
@@ -491,7 +506,8 @@ function startMaster() {
 
 function openMasterPeer() {
   if (M.peer && !M.peer.destroyed) M.peer.destroy();
-  const peer = new Peer(PEER_PREFIX + M.state.code, PEER_OPTS);
+  M.note = 'Collegamento…';
+  const peer = new Peer(PEER_PREFIX + M.state.code, peerOpts());
   M.peer = peer;
   M.note = 'Collegamento…';
   peer.on('open', () => { M.online = true; M.note = ''; renderMaster(); });
@@ -506,7 +522,7 @@ function openMasterPeer() {
       // dopo un ricaricamento il server tiene il codice occupato per qualche secondo
       M.online = false; M.note = 'Riattivo la partita…'; renderMaster();
       peer.destroy();
-      setTimeout(() => { if (M.peer === peer) openMasterPeer(); }, 4000);
+      setTimeout(() => { if (M.peer === peer && M.state) openMasterPeer(); }, 4000);
     } else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) {
       M.online = false; M.note = 'Nessuna connessione, riprovo…'; renderMaster();
     } else {
@@ -900,7 +916,7 @@ function scheduleRetry(ms = 3000) {
 function playerConnect() {
   if (P.ended) return;
   if (!P.peer || P.peer.destroyed) {
-    const peer = new Peer(PEER_OPTS);
+    const peer = new Peer(peerOpts());
     P.peer = peer;
     peer.on('open', () => openPlayerConn());
     peer.on('disconnected', () => { if (P.peer === peer) scheduleRetry(); });
