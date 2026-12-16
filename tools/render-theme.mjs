@@ -1,9 +1,9 @@
 // Genera le immagini PNG di un tema a partire dai disegni SVG del tema.
 // Aggiunge sfumature, luci e ombre ai colori piatti e salva un PNG per oggetto
-// in assets/themes/<id>/NN.png. Serve Playwright (Chromium):
+// in src/themes/<id>/img/NN.png. Serve Playwright (Chromium):
 //   node tools/render-theme.mjs informatica
 // Poi rendi i file più leggeri con:
-//   python3 tools/shrink-png.py assets/themes/informatica
+//   python3 tools/shrink-png.py src/themes/informatica/img
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -45,7 +45,7 @@ const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: SIZE, height: SIZE }, deviceScaleFactor: 1 });
 for (const id of ids) {
   const theme = THEMES[id];
-  const dir = join(root, 'assets', 'themes', id);
+  const dir = join(root, 'src', 'themes', id, 'img');
   mkdirSync(dir, { recursive: true });
   for (let i = 0; i < theme.items.length; i++) {
     await page.setContent(`<html><body style="margin:0;background:transparent">${shade(theme.items[i].art)}</body></html>`);

@@ -2,7 +2,7 @@
 // Disegni originali in SVG, senza loghi di banche, borse, agenzie o criptovalute reali.
 // Ogni domanda ha la risposta giusta come prima opzione (le risposte vengono
 // mescolate quando la domanda arriva al giocatore).
-import { C, times, text, star } from './draw.js?v=16';
+import { C, times, text, star } from '../draw.js?v=17';
 
 const { K, D, M, G, L, W, Y, P, R, B, B2, SKY, LEAF, DLEAF, BROWN, ORANGE, PINK, PAPER } = C;
 const GOLD = '#e0b040';
@@ -319,6 +319,6 @@ export default {
   name: 'Finanza: esperti',
   emoji: '📈',
   description: 'Investimenti, credito, mercati e previdenza',
-  images: 'assets/themes/finanza-esperti',
+  images: 'src/themes/finanza-esperti/img',
   items,
 };
