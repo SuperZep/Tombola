@@ -1,10 +1,10 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT, computeMarkWins,
-} from './src/tombola.js?v=16';
+} from './src/tombola.js?v=17';
 import {
-  THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect,
-} from './src/themes/index.js?v=16';
+  THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect, pickValid,
+} from './src/themes/index.js?v=17';
 import qrcode from './vendor/qrcode.mjs';
 
 const PEER_PREFIX = 'tombola-gm-';
@@ -390,7 +390,8 @@ function renderHome() {
       <div><span>2</span>Gli altri inquadrano il QR</div>
       <div><span>3</span>Si estrae: ambo, terno… tombola!</div>
     </section>
-    <p class="center muted small">Il telefono del master tiene la partita: lascialo con la pagina aperta.</p>`;
+    <p class="center muted small">Il telefono del master tiene la partita: lascialo con la pagina aperta.</p>
+    <a class="home-admin" href="admin.html">⚙️ Domande dei quiz (amministratori)</a>`;
   document.getElementById('join').onclick = () => renderJoin('');
   document.getElementById('create').onclick = () => {
     if (m?.code && !confirm(`La partita ${m.code} verrà chiusa. Continuare?`)) return;
@@ -620,7 +621,7 @@ function masterAsk(conn, { cardId, n }) {
   if (error) { conn.send({ t: 'question', cardId, n, error }); return; }
   const item = themeItem(themeOf(st), n);
   const t = ((st.tries[cardId] ??= {})[n] ??= { fails: 0, pick: null });
-  if (!t.pick) { t.pick = pickQuestion(item); saveMaster(); }
+  if (!pickValid(item, t.pick)) { t.pick = pickQuestion(item); saveMaster(); }
   conn.send({ t: 'question', cardId, n, attempt: t.fails + 1, max: MAX_TRIES, ...questionView(item, t.pick) });
 }
 
@@ -628,9 +629,9 @@ function masterAnswer(conn, { cardId, n, choice }) {
   const st = M.state;
   const card = st.cards.find((c) => c.id === cardId && c.playerId === conn.playerId);
   const t = st.tries[cardId]?.[n];
-  const error = closeError(card, n) || (!t?.pick && 'Domanda scaduta, riprova');
-  if (error) { conn.send({ t: 'result', cardId, n, error }); return; }
   const item = themeItem(themeOf(st), n);
+  const error = closeError(card, n) || (!pickValid(item, t?.pick) && 'Domanda scaduta, riprova');
+  if (error) { if (t) t.pick = null; conn.send({ t: 'result', cardId, n, error }); return; }
   const player = st.players.find((p) => p.id === conn.playerId);
   if (isCorrect(item, t.pick, choice)) {
     st.marks.push({ cardId, n });
