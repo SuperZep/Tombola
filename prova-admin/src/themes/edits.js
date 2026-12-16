@@ -1,7 +1,9 @@
-// Domande modificate dalla pagina amministratori (admin.html).
-// Si salvano nel browser (localStorage) di chi le modifica: le domande ai
-// giocatori le manda il telefono del master, quindi basta che le modifiche
-// siano su quel telefono. Si possono esportare e importare come file JSON.
+// Domande modificate dalla pagina amministratori (admin.html), su due livelli:
+// - "condivise": il file data/domande.json del sito, pubblicato dalla pagina
+//   admin con un commit su GitHub; ogni telefono lo legge all'avvio.
+// - "bozza": le modifiche non ancora pubblicate, nel browser (localStorage)
+//   di chi le fa. Valgono già nelle partite condotte da quel browser.
+// Le domande ai giocatori le manda il telefono del master.
 //
 // Formato: { [idTema]: { [nomeOggetto]: [ { q, options, answer }, … ] } }
 // Le chiavi sono i nomi degli oggetti, così restano valide anche se
@@ -10,6 +12,39 @@
 export const EDITS_KEY = 'tombola-quiz-edits';
 export const EDITS_FORMAT = 'tombola-quiz-edits/1';
 
+export const SHARED_FILE = 'data/domande.json';
+
+// ----- modifiche condivise (file del sito) -----
+let shared = {};
+let sharedVersion = 0;
+export const getSharedEdits = () => shared;
+export const sharedEditsVersion = () => sharedVersion;
+export function setSharedEdits(edits) {
+  shared = edits && typeof edits === 'object' && !Array.isArray(edits) ? edits : {};
+  sharedVersion++;
+}
+
+// Legge il file condiviso (senza cache, al massimo `ms` millisecondi).
+export async function loadSharedEdits(base = './', ms = 4000) {
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), ms);
+    const r = await fetch(`${base}${SHARED_FILE}?t=${Date.now()}`, { cache: 'no-store', signal: ctl.signal });
+    clearTimeout(timer);
+    if (r.ok) setSharedEdits(parseSharedFile(await r.text()));
+  } catch { /* senza file si usano le domande originali */ }
+  return shared;
+}
+
+// Il file condiviso ha lo stesso formato dell'esportazione.
+export function parseSharedFile(text) {
+  try {
+    const d = JSON.parse(text);
+    return d?.format === EDITS_FORMAT && d.edits && typeof d.edits === 'object' ? d.edits : {};
+  } catch { return {}; }
+}
+
+// ----- bozza nel browser -----
 const storage = () => { try { return globalThis.localStorage ?? null; } catch { return null; } };
 
 export function readEditsRaw() {
@@ -64,7 +99,8 @@ const sameQuestions = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // Restituisce il tema con le domande modificate al posto delle originali
 // (lo stesso oggetto se non c'è niente da cambiare). Le modifiche non valide
 // o di oggetti che non esistono più vengono ignorate.
-export function applyEdits(theme, themeEdits) {
+// `source` dice da dove viene la modifica ('shared' o 'local').
+export function applyEdits(theme, themeEdits, source = 'local') {
   if (!theme || !themeEdits || typeof themeEdits !== 'object') return theme;
   let changed = false;
   const items = theme.items.map((it) => {
@@ -73,9 +109,28 @@ export function applyEdits(theme, themeEdits) {
     const { questions, errors } = cleanQuestions(e);
     if (errors.length || sameQuestions(questions, it.questions)) return it;
     changed = true;
-    return { ...it, questions, edited: true };
+    return { ...it, questions, edited: source };
   });
   return changed ? Object.freeze({ ...theme, items }) : theme;
+}
+
+// Unisce la bozza alle modifiche condivise per pubblicarla: toglie le voci
+// uguali alle domande originali (= ripristinate).
+export function mergeForPublish(themes, sharedEdits, localEdits) {
+  const out = {};
+  const ids = new Set([...Object.keys(sharedEdits), ...Object.keys(localEdits)]);
+  for (const id of ids) {
+    const theme = themes[id];
+    if (!theme) continue;
+    for (const it of theme.items) {
+      const q = localEdits[id]?.[it.name] ?? sharedEdits[id]?.[it.name];
+      if (!q) continue;
+      const { questions, errors } = cleanQuestions(q);
+      if (errors.length || sameQuestions(questions, it.questions)) continue;
+      (out[id] ??= {})[it.name] = questions;
+    }
+  }
+  return out;
 }
 
 // File di esportazione: solo le modifiche, con data e formato.

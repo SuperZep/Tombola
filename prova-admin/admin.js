@@ -1,8 +1,13 @@
 // Pagina amministratori: vedere e modificare le domande delle tombole tematiche.
-// Le modifiche restano nel browser di questo telefono/PC (vedi src/themes/edits.js):
-// valgono nelle partite condotte da qui e si possono esportare/importare.
+// Le modifiche si salvano prima come bozza in questo browser, poi con
+// "Pubblica per tutti" finiscono con un commit su GitHub nel file
+// data/domande.json del sito, che ogni telefono legge all'avvio
+// (vedi src/themes/edits.js).
 import { THEMES, getTheme, itemSvg } from './src/themes/index.js?v=17';
-import { readEdits, writeEdits, cleanQuestions, exportEdits, importEdits } from './src/themes/edits.js?v=17';
+import {
+  readEdits, writeEdits, cleanQuestions, exportEdits, importEdits, applyEdits,
+  loadSharedEdits, getSharedEdits, setSharedEdits, parseSharedFile, mergeForPublish, SHARED_FILE,
+} from './src/themes/edits.js?v=17';
 
 const app = document.getElementById('app');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -44,7 +49,8 @@ function editorHtml(it) {
     <div class="row">
       <button type="submit">Salva</button>
       <button type="button" class="secondary" data-act="cancel">Annulla</button>
-      ${it.edited ? '<button type="button" class="ghost" data-act="reset">Ripristina originale</button>' : ''}
+      ${it.edited === 'local' ? '<button type="button" class="ghost" data-act="discard">Annulla bozza</button>' : ''}
+      ${same(it.questions, originalOf(it.name)) ? '' : '<button type="button" class="ghost" data-act="reset">Torna alle originali</button>'}
     </div>
   </form>`;
 }
@@ -90,15 +96,20 @@ function renumber(form) {
   });
 }
 
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const originalOf = (name) => THEMES[S.theme].items.find((it) => it.name === name).questions;
+// Domande pubblicate (senza la bozza di questo browser).
+const publishedOf = (name) => applyEdits(THEMES[S.theme], getSharedEdits()[S.theme], 'shared').items.find((it) => it.name === name).questions;
+
+// Salva la bozza di un oggetto; `null` = togli la bozza (tornano le domande pubblicate).
 function saveItem(name, questions) {
-  const theme = THEMES[S.theme];
-  const orig = theme.items.find((it) => it.name === name);
   const edits = readEdits();
   const te = (edits[S.theme] ??= {});
-  if (questions === null || JSON.stringify(questions) === JSON.stringify(orig.questions)) delete te[name];
+  if (questions === null || same(questions, publishedOf(name))) delete te[name];
   else te[name] = questions;
   writeEdits(edits);
 }
+const draftCount = () => Object.values(readEdits()).reduce((a, t) => a + Object.keys(t).length, 0);
 
 function bindEditor(form) {
   form.addEventListener('click', (ev) => {
@@ -126,8 +137,12 @@ function bindEditor(form) {
       return;
     } else if (act === 'reset') {
       if (!confirm('Tornare alle domande originali per questo oggetto?')) return;
+      saveItem(form.dataset.name, originalOf(form.dataset.name));
+      S.open = null; render(); toast(draftCount() ? 'Domande originali rimesse nella bozza' : 'Domande originali ripristinate');
+      return;
+    } else if (act === 'discard') {
       saveItem(form.dataset.name, null);
-      S.open = null; render(); toast('Domande originali ripristinate');
+      S.open = null; render(); toast('Bozza annullata');
       return;
     }
     renumber(form);
@@ -142,7 +157,7 @@ function bindEditor(form) {
       return;
     }
     try { saveItem(form.dataset.name, questions); } catch (e) { toast(e.message, 5000); return; }
-    S.open = null; render(); toast('Domande salvate ✓');
+    S.open = null; render(); toast(draftCount() ? 'Salvate nella bozza: pubblicale per tutti in fondo alla pagina' : 'Domande salvate ✓', 4000);
   });
 }
 
@@ -153,14 +168,80 @@ function download(name, text) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// ----- pubblicazione su GitHub -----
+const TOKEN_KEY = 'tombola-gh-token';
+const getToken = () => { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; } };
+const TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new';
+
+// Repository e percorso del file, ricavati dall'indirizzo della pagina
+// (https://<owner>.github.io/<repo>/<cartella>/admin.html).
+function target() {
+  const gh = location.hostname.endsWith('.github.io');
+  const parts = location.pathname.split('/').filter(Boolean);
+  if (parts.length && parts.at(-1).includes('.')) parts.pop();
+  const owner = gh ? location.hostname.split('.')[0] : 'SuperZep';
+  const repo = gh && parts.length ? parts.shift() : 'Tombola';
+  return { owner, repo, path: [...parts, SHARED_FILE].join('/') };
+}
+
+const b64encode = (str) => { const bytes = new TextEncoder().encode(str); let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(bin); };
+const b64decode = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
+
+async function ghError(r) {
+  if (r.status === 401) return new Error('Token non valido o scaduto: creane uno nuovo');
+  if (r.status === 403 || r.status === 404) return new Error('Il token non può scrivere nel repository: controlla repository e permesso "Contents: Read and write"');
+  if (r.status === 409 || r.status === 422) return new Error('Il file è cambiato nel frattempo: riprova');
+  let msg = ''; try { msg = (await r.json()).message; } catch { /* niente */ }
+  return new Error(`GitHub ha risposto ${r.status}${msg ? `: ${msg}` : ''}`);
+}
+
+async function publish() {
+  const { owner, repo, path } = target();
+  const api = `https://api.github.com/repos/${owner}/${repo}/contents/${path}`;
+  const headers = { Authorization: `Bearer ${getToken()}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+  const r = await fetch(api, { headers, cache: 'no-store' });
+  let sha;
+  let current = {};
+  if (r.ok) { const j = await r.json(); sha = j.sha; current = parseSharedFile(b64decode(j.content)); } else if (r.status !== 404) throw await ghError(r);
+  const merged = mergeForPublish(THEMES, current, readEdits());
+  const n = Object.values(merged).reduce((a, t) => a + Object.keys(t).length, 0);
+  const w = await fetch(api, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({ message: `Domande dei quiz aggiornate dalla pagina amministratori (${n} ${n === 1 ? "oggetto modificato" : "oggetti modificati"})`, content: b64encode(exportEdits(merged)), ...(sha ? { sha } : {}) }),
+  });
+  if (!w.ok) throw await ghError(w);
+  return merged;
+}
+
+function publishHtml(drafts) {
+  const token = getToken();
+  if (!token) {
+    return `<p class="small">Per pubblicare serve un <b>token GitHub</b>, da creare una volta sola e incollare qui. Resta solo in questo browser: usalo sul tuo telefono, non su quelli degli altri.</p>
+      <ol class="small adm-steps">
+        <li>Apri <a href="${TOKEN_URL}" target="_blank" rel="noopener">GitHub → nuovo token</a> (devi essere entrato con il tuo account).</li>
+        <li>Nome: <i>Tombola domande</i>; scadenza a piacere.</li>
+        <li>Repository access: <b>Only select repositories</b> → <b>${esc(target().repo)}</b>.</li>
+        <li>Permissions → Repository permissions → <b>Contents: Read and write</b>.</li>
+        <li>Generate token, copialo e incollalo qui sotto.</li>
+      </ol>
+      <input type="text" id="token" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <p><button type="button" class="secondary" id="saveToken">Salva token</button></p>`;
+  }
+  return `<p class="small">${drafts ? `<b>${drafts} ${drafts === 1 ? 'oggetto' : 'oggetti'} in bozza</b>: per ora valgono solo nelle partite condotte da questo browser.` : 'Nessuna bozza da pubblicare.'}</p>
+    <p class="row"><button type="button" id="publish" ${drafts ? '' : 'disabled'}>🌍 Pubblica per tutti</button>
+    <button type="button" class="ghost small" id="forgetToken">Rimuovi token</button></p>`;
+}
+
 function render() {
   const theme = getTheme(S.theme);
   const totalEdited = ids.reduce((a, id) => a + editedCount(id), 0);
+  const drafts = draftCount();
   const s = S.search.trim().toLowerCase();
   const list = theme.items.map((it, i) => ({ it, n: i + 1 })).filter(({ it }) => matches(it, s));
   app.innerHTML = `
     <div class="row spread"><h1 style="margin-bottom:4px">⚙️ Domande dei quiz</h1><a href="./" class="adm-back">← Tombola</a></div>
-    <p class="muted small" style="margin-top:0">Qui vedi e modifichi le domande delle tombole tematiche. Le modifiche si salvano <b>in questo browser</b> e valgono nelle partite che conduci da qui (le domande ai giocatori le manda il telefono del master). Per usarle su un altro telefono esporta il file e importalo lì.</p>
+    <p class="muted small" style="margin-top:0">Qui vedi e modifichi le domande delle tombole tematiche. Quello che salvi resta <b>in bozza</b> in questo browser; con <b>Pubblica per tutti</b> (in fondo) vale per tutte le partite, circa un minuto dopo.</p>
 
     <div class="kinds adm-themes">${ids.map((id) => {
       const t = THEMES[id]; const e = editedCount(id);
@@ -174,15 +255,20 @@ function render() {
       </div>
       <input type="text" id="search" placeholder="Cerca oggetto o domanda…" value="${esc(S.search)}" style="margin-top:10px">
       <div class="adm-items">${list.map(({ it, n }) => `
-        <details class="adm-item${it.edited ? ' edited' : ''}" data-name="${esc(it.name)}" ${S.open === it.name ? 'open' : ''}>
-          <summary>${itemSvg(theme, n)}<span class="adm-name"><b>${n}. ${esc(it.name)}</b><small>${it.questions.length} ${it.questions.length === 1 ? 'domanda' : 'domande'}${it.edited ? ' · <em>modificato</em>' : ''}</small></span></summary>
+        <details class="adm-item${it.edited ? ` edited ${it.edited}` : ''}" data-name="${esc(it.name)}" ${S.open === it.name ? 'open' : ''}>
+          <summary>${itemSvg(theme, n)}<span class="adm-name"><b>${n}. ${esc(it.name)}</b><small>${it.questions.length} ${it.questions.length === 1 ? 'domanda' : 'domande'}${it.edited === 'local' ? ' · <em>bozza</em>' : it.edited ? ' · <em>modificato</em>' : ''}</small></span></summary>
           <div class="adm-body">${S.open === it.name ? editorHtml(it) : `${questionsHtml(it)}<p><button type="button" class="small" data-edit="${esc(it.name)}">✏️ Modifica</button></p>`}</div>
         </details>`).join('') || '<p class="muted center">Nessun risultato</p>'}</div>
     </div>
 
     <div class="panel">
-      <h2 style="margin-top:0">Salva e trasferisci</h2>
-      <p class="muted small">${totalEdited ? `${totalEdited} oggetti con domande modificate in questo browser.` : 'Nessuna modifica in questo browser: si usano le domande originali.'}</p>
+      <h2 style="margin-top:0">Pubblica per tutti</h2>
+      ${publishHtml(drafts)}
+    </div>
+
+    <div class="panel">
+      <h2 style="margin-top:0">Copia di sicurezza</h2>
+      <p class="muted small">${totalEdited ? `${totalEdited} ${totalEdited === 1 ? "oggetto ha" : "oggetti hanno"} domande diverse dalle originali. Puoi salvarle in un file e reimportarle (finiscono in bozza).` : 'Si usano le domande originali.'}</p>
       <div class="row">
         <button type="button" id="export" ${totalEdited ? '' : 'disabled'}>⬇️ Esporta modifiche</button>
         <button type="button" class="secondary" id="import">⬆️ Importa file</button>
@@ -208,9 +294,29 @@ function render() {
   if (form) bindEditor(form);
   document.getElementById('resetTheme')?.addEventListener('click', () => {
     if (!confirm(`Tornare alle domande originali per tutto il tema ${theme.name}?`)) return;
-    const e = readEdits(); delete e[S.theme]; writeEdits(e); S.open = null; render(); toast('Tema ripristinato');
+    theme.items.forEach((it) => { if (it.edited) saveItem(it.name, originalOf(it.name)); });
+    S.open = null; render(); toast(draftCount() ? 'Domande originali rimesse nella bozza' : 'Tema ripristinato');
   });
-  document.getElementById('export').onclick = () => download(`tombola-domande-${new Date().toISOString().slice(0, 10)}.json`, exportEdits(readEdits()));
+  document.getElementById('export').onclick = () => download(`tombola-domande-${new Date().toISOString().slice(0, 10)}.json`, exportEdits(mergeForPublish(THEMES, getSharedEdits(), readEdits())));
+  document.getElementById('saveToken')?.addEventListener('click', () => {
+    const v = document.getElementById('token').value.trim();
+    if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(v)) { toast('Non sembra un token GitHub (inizia con github_pat_)', 4000); return; }
+    localStorage.setItem(TOKEN_KEY, v); render(); toast('Token salvato in questo browser');
+  });
+  document.getElementById('forgetToken')?.addEventListener('click', () => {
+    if (!confirm('Rimuovere il token da questo browser?')) return;
+    localStorage.removeItem(TOKEN_KEY); render();
+  });
+  document.getElementById('publish')?.addEventListener('click', async (ev) => {
+    if (!confirm(`Pubblicare le domande in bozza (${draftCount()} oggetti) per tutti?`)) return;
+    ev.target.disabled = true; ev.target.textContent = 'Pubblico…';
+    try {
+      setSharedEdits(await publish());
+      writeEdits({});
+      render();
+      toast('Pubblicato ✓ Tra circa un minuto vale per tutti', 5000);
+    } catch (e) { toast(e.message, 6000); render(); }
+  });
   const file = document.getElementById('file');
   document.getElementById('import').onclick = () => file.click();
   file.onchange = async () => {
@@ -230,4 +336,4 @@ function render() {
   };
 }
 
-render();
+loadSharedEdits().then(render);

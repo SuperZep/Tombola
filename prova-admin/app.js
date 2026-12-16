@@ -5,7 +5,12 @@ import {
 import {
   THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect, pickValid,
 } from './src/themes/index.js?v=17';
+import { loadSharedEdits } from './src/themes/edits.js?v=17';
 import qrcode from './vendor/qrcode.mjs';
+
+// Domande dei quiz pubblicate dalla pagina amministratori (data/domande.json):
+// si caricano in sottofondo, il master le usa appena arrivano.
+loadSharedEdits();
 
 const PEER_PREFIX = 'tombola-gm-';
 const MASTER_KEY = 'tombola-master';
