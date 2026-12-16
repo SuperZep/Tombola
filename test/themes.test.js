@@ -64,7 +64,8 @@ test('ogni oggetto ha la sua immagine PNG', async () => {
   }
 });
 
-import { applyEdits, cleanQuestions, exportEdits, importEdits } from '../src/themes/edits.js';
+// stesso modulo (con ?v) usato da src/themes/index.js
+import { applyEdits, cleanQuestions, exportEdits, importEdits } from '../src/themes/edits.js?v=17';
 import { pickValid } from '../src/themes/index.js';
 
 test('domande modificate: pulizia e controlli', () => {
@@ -103,4 +104,26 @@ test('domande modificate: esporta e importa', () => {
   assert.equal(problems.length, 1);
   assert.throws(() => importEdits('{"a":1}', THEMES));
   assert.throws(() => importEdits('non json', THEMES));
+});
+
+import { mergeForPublish, setSharedEdits, parseSharedFile } from '../src/themes/edits.js?v=17';
+
+test('domande pubblicate: unione con la bozza e livelli', () => {
+  const t = THEMES.cinema;
+  const [a, b, c] = t.items.map((it) => it.name);
+  const qa = [{ q: 'A?', options: ['1', '2'], answer: 1 }];
+  const qb = [{ q: 'B?', options: ['1', '2'], answer: 0 }];
+  const shared = { cinema: { [a]: qa, [b]: qb } };
+  // la bozza cambia c e riporta b all'originale
+  const merged = mergeForPublish(THEMES, shared, { cinema: { [c]: qa, [b]: t.items[1].questions }, boh: { x: qa } });
+  assert.deepEqual(merged, { cinema: { [a]: qa, [c]: qa } });
+  assert.deepEqual(parseSharedFile(exportEdits(merged)), merged);
+  assert.deepEqual(parseSharedFile('{}'), {});
+  setSharedEdits(shared);
+  const g = getTheme('cinema');
+  assert.deepEqual(g.items[0].questions, qa);
+  assert.equal(g.items[0].edited, 'shared');
+  assert.equal(g.items[2].edited, undefined);
+  setSharedEdits({});
+  assert.deepEqual(getTheme('cinema').items[0].questions, t.items[0].questions);
 });

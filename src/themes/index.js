@@ -13,21 +13,23 @@ import cinema from './cinema.js?v=17';
 import sport from './sport.js?v=17';
 import finanzaBase from './finanza-base.js?v=17';
 import finanzaEsperti from './finanza-esperti.js?v=17';
-import { readEditsRaw, parseEdits, applyEdits } from './edits.js?v=17';
+import { readEditsRaw, parseEdits, applyEdits, getSharedEdits, sharedEditsVersion } from './edits.js?v=17';
 
 export const THEMES = Object.freeze(Object.fromEntries([informatica, geografia, economia, musica, cinema, sport, finanzaBase, finanzaEsperti].map((t) => [t.id, t])));
 
 export const MAX_TRIES = 2; // al secondo errore la cartella esplode
 
-// Tema con le eventuali domande modificate dalla pagina amministratori
+// Tema con le eventuali domande modificate dalla pagina amministratori:
+// prima quelle pubblicate per tutti, poi la bozza di questo browser
 // (THEMES contiene sempre le domande originali).
-let editsMemo = { raw: undefined, themes: {} };
+let editsMemo = { raw: undefined, ver: -1, themes: {} };
 export function getTheme(id) {
   const base = (id && THEMES[id]) || null;
   if (!base) return null;
   const raw = readEditsRaw();
-  if (raw !== editsMemo.raw) editsMemo = { raw, edits: parseEdits(raw), themes: {} };
-  return (editsMemo.themes[id] ??= applyEdits(base, editsMemo.edits[id]));
+  const ver = sharedEditsVersion();
+  if (raw !== editsMemo.raw || ver !== editsMemo.ver) editsMemo = { raw, ver, edits: parseEdits(raw), themes: {} };
+  return (editsMemo.themes[id] ??= applyEdits(applyEdits(base, getSharedEdits()[id], 'shared'), editsMemo.edits[id], 'local'));
 }
 
 export function themeItem(theme, n) {
