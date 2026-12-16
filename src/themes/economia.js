@@ -3,7 +3,7 @@
 // mercato e marketing. Disegni originali in SVG.
 // Ogni domanda ha la risposta giusta come prima opzione (le risposte vengono
 // mescolate quando la domanda arriva al giocatore).
-import { C, times, text, rows } from './draw.js?v=15';
+import { C, times, text, rows } from './draw.js?v=16';
 
 const { K, D, M, G, L, W, Y, P, R, B, B2, V, LEAF, SAND, BROWN, ORANGE, PINK, PAPER } = C;
 const Q = (q, ...options) => ({ q, options, answer: 0 });
