@@ -1,6 +1,6 @@
 // Disegni comuni ai temi delle lingue (russo e cinese): oggetti di tutti i giorni.
 // SVG originali 64×64, colori esadecimali a 6 cifre (tools/render-theme.mjs li sfuma).
-import { C, times, text, star, sun as sunRays } from './draw.js?v=29';
+import { C, times, text, star, sun as sunRays } from './draw.js?v=30';
 
 const { K, D, M, G, L, W, Y, P, R, B, B2, V, SEA, SKY, LEAF, DLEAF, SAND, BROWN, ORANGE, PINK, PAPER, SNOW } = C;
 const SKIN = '#f3c9a0';
