@@ -1,13 +1,13 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT, computeMarkWins,
-} from './src/tombola.js?v=24';
+} from './src/tombola.js?v=25';
 import {
   THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect, pickValid, itemNameHtml,
-} from './src/themes/index.js?v=24';
-import { richText, plainText, sayWord, enableSayWords } from './src/themes/say.js?v=24';
-import { loadSharedEdits } from './src/themes/edits.js?v=24';
-import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=24';
+} from './src/themes/index.js?v=25';
+import { richText, plainText, sayWord, enableSayWords } from './src/themes/say.js?v=25';
+import { loadSharedEdits } from './src/themes/edits.js?v=25';
+import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=25';
 import qrcode from './vendor/qrcode.mjs';
 
 // parole delle lingue straniere (temi russo e cinese) da toccare per sentirle
@@ -434,10 +434,10 @@ function kindChoicesHtml() {
   const { folders, loose } = groupThemes(currentFolders(themeIds), themeIds);
   const kind = (t) => `<label class="kind"><input type="radio" name="kind" value="${esc(t.id)}"><span><b>${esc(t.emoji)} ${esc(t.name)}</b><small>${esc(t.description)}</small></span></label>`;
   return `<div class="kinds"><label class="kind classic"><input type="radio" name="kind" value="" checked><span><b>🎱 Classica</b><small>Con i numeri, si segnano da soli</small></span></label></div>
-    ${folders.filter((f) => f.themes.length).map((f) => `<details class="kind-folder">
+    <div class="kind-folders">${folders.filter((f) => f.themes.length).map((f) => `<details class="kind-folder">
       <summary><span class="kf-ico">📁</span><b>${esc(f.name)}</b><small>${f.themes.length} ${f.themes.length === 1 ? 'tema' : 'temi'}</small><span class="kf-pick"></span></summary>
       <div class="kinds">${f.themes.map((id) => kind(THEMES[id])).join('')}</div>
-    </details>`).join('')}
+    </details>`).join('')}</div>
     ${loose.length ? `<div class="kinds">${loose.map((id) => kind(THEMES[id])).join('')}</div>` : ''}`;
 }
 
