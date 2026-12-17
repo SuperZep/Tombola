@@ -63,3 +63,67 @@ test('ogni oggetto ha la sua immagine PNG', async () => {
     });
   }
 });
+
+// stesso modulo (con ?v) usato da src/themes/index.js
+import { applyEdits, cleanQuestions, exportEdits, importEdits } from '../src/themes/edits.js?v=18';
+import { pickValid } from '../src/themes/index.js';
+
+test('domande modificate: pulizia e controlli', () => {
+  const { questions, errors } = cleanQuestions([{ q: ' Quanto fa 2+2? ', options: ['3', '', ' 4 ', '5'], answer: 2 }, { q: '', options: ['', ''], answer: -1 }]);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(questions, [{ q: 'Quanto fa 2+2?', options: ['3', '4', '5'], answer: 1 }]);
+  assert.ok(cleanQuestions([{ q: 'x', options: ['a', 'b'], answer: -1 }]).errors.length);
+  assert.ok(cleanQuestions([{ q: 'x', options: ['a', 'A'], answer: 0 }]).errors.length);
+  assert.ok(cleanQuestions([{ q: 'x', options: ['a', ''], answer: 0 }]).errors.length);
+  assert.ok(cleanQuestions([]).errors.length);
+});
+
+test('domande modificate: si applicano al tema senza toccare l\'originale', () => {
+  const t = THEMES.informatica;
+  const name = t.items[0].name;
+  const qs = [{ q: 'Nuova?', options: ['Sì', 'No'], answer: 0 }];
+  const t2 = applyEdits(t, { [name]: qs, 'Non esiste': qs, [t.items[1].name]: [{ q: '', options: [], answer: 0 }] });
+  assert.deepEqual(t2.items[0].questions, qs);
+  assert.ok(t2.items[0].edited);
+  assert.equal(t2.items[1], t.items[1]);
+  assert.notDeepEqual(t.items[0].questions, qs);
+  assert.equal(applyEdits(t, {}), t);
+  assert.deepEqual(checkTheme(t2), []);
+  // una domanda scelta prima della modifica non è più valida
+  assert.ok(pickValid(t.items[0], { q: 1, order: [0, 1, 2] }));
+  assert.ok(!pickValid(t2.items[0], { q: 1, order: [0, 1, 2] }));
+  assert.ok(!pickValid(t2.items[0], { q: 0, order: [0, 1, 2] }));
+  assert.ok(pickValid(t2.items[0], pickQuestion(t2.items[0])));
+});
+
+test('domande modificate: esporta e importa', () => {
+  const name = THEMES.musica.items[3].name;
+  const edits = { musica: { [name]: [{ q: 'Domanda?', options: ['A', 'B', 'C'], answer: 2 }] }, boh: { x: [] } };
+  const { edits: back, problems } = importEdits(exportEdits(edits), THEMES);
+  assert.deepEqual(back, { musica: edits.musica });
+  assert.equal(problems.length, 1);
+  assert.throws(() => importEdits('{"a":1}', THEMES));
+  assert.throws(() => importEdits('non json', THEMES));
+});
+
+import { mergeForPublish, setSharedEdits, parseSharedFile } from '../src/themes/edits.js?v=18';
+
+test('domande pubblicate: unione con la bozza e livelli', () => {
+  const t = THEMES.cinema;
+  const [a, b, c] = t.items.map((it) => it.name);
+  const qa = [{ q: 'A?', options: ['1', '2'], answer: 1 }];
+  const qb = [{ q: 'B?', options: ['1', '2'], answer: 0 }];
+  const shared = { cinema: { [a]: qa, [b]: qb } };
+  // la bozza cambia c e riporta b all'originale
+  const merged = mergeForPublish(THEMES, shared, { cinema: { [c]: qa, [b]: t.items[1].questions }, boh: { x: qa } });
+  assert.deepEqual(merged, { cinema: { [a]: qa, [c]: qa } });
+  assert.deepEqual(parseSharedFile(exportEdits(merged)), merged);
+  assert.deepEqual(parseSharedFile('{}'), {});
+  setSharedEdits(shared);
+  const g = getTheme('cinema');
+  assert.deepEqual(g.items[0].questions, qa);
+  assert.equal(g.items[0].edited, 'shared');
+  assert.equal(g.items[2].edited, undefined);
+  setSharedEdits({});
+  assert.deepEqual(getTheme('cinema').items[0].questions, t.items[0].questions);
+});
