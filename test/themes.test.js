@@ -65,7 +65,7 @@ test('ogni oggetto ha la sua immagine PNG', async () => {
 });
 
 // stesso modulo (con ?v) usato da src/themes/index.js
-import { applyEdits, cleanQuestions, exportEdits, importEdits } from '../src/themes/edits.js?v=22';
+import { applyEdits, cleanQuestions, exportEdits, importEdits } from '../src/themes/edits.js?v=23';
 import { pickValid } from '../src/themes/index.js';
 
 test('domande modificate: pulizia e controlli', () => {
@@ -106,7 +106,7 @@ test('domande modificate: esporta e importa', () => {
   assert.throws(() => importEdits('non json', THEMES));
 });
 
-import { mergeForPublish, setSharedEdits, parseSharedFile } from '../src/themes/edits.js?v=22';
+import { mergeForPublish, setSharedEdits, parseSharedFile } from '../src/themes/edits.js?v=23';
 
 test('domande pubblicate: unione con la bozza e livelli', () => {
   const t = THEMES.cinema;
@@ -126,4 +126,38 @@ test('domande pubblicate: unione con la bozza e livelli', () => {
   assert.equal(g.items[2].edited, undefined);
   setSharedEdits({});
   assert.deepEqual(getTheme('cinema').items[0].questions, t.items[0].questions);
+});
+
+import { richText, plainText } from '../src/themes/say.js?v=23';
+
+test('temi delle lingue: russo e cinese con 36 parole e due domande', () => {
+  for (const id of ['russo', 'cinese']) {
+    const t = getTheme(id);
+    assert.equal(t.items.length, 36, id);
+    assert.ok(t.lang, id);
+    for (const it of t.items) {
+      assert.ok(it.questions.length >= 2, it.name);
+      assert.ok(it.it, `${it.name}: manca il significato`);
+    }
+  }
+  for (const it of getTheme('cinese').items) {
+    assert.ok(it.py, `${it.name}: manca il pinyin`);
+    for (const q of it.questions) {
+      // le parentesi graffe servono solo per le parole {caratteri|pinyin}
+      assert.equal(q.q.replace(/\{[^{}|]+\|[^{}|]+\}/g, '').match(/[{}|]/), null, q.q);
+      // ogni carattere cinese della domanda è in una parola cliccabile
+      assert.equal(q.q.replace(/\{[^{}|]+\|[^{}|]+\}/g, '').match(/\p{Script=Han}/u), null, q.q);
+      // niente cinese nelle risposte: toccare un bottone vale come risposta
+      for (const o of q.options) assert.equal(o.match(/\p{Script=Han}/u), null, o);
+    }
+  }
+});
+
+test('parole cinesi cliccabili nel testo delle domande', () => {
+  const html = richText('Cosa vuol dire {我|wǒ}{爱|ài} <b>?');
+  assert.match(html, /<ruby class="say zh"[^>]*data-say="我"[^>]*>我<rt>wǒ<\/rt><\/ruby>/);
+  assert.match(html, /data-say="爱"/);
+  assert.ok(html.includes('&lt;b&gt;?'));
+  assert.equal(plainText('Cosa vuol dire {我|wǒ}{爱|ài}?'), 'Cosa vuol dire 我爱?');
+  assert.equal(richText('nessuna parola'), 'nessuna parola');
 });

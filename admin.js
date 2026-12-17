@@ -4,15 +4,18 @@
 // data/domande.json e data/cartelle.json del sito, che ogni telefono legge
 // all'avvio (vedi src/themes/edits.js e src/themes/folders.js).
 // Qui si creano anche le cartelle dei temi e ci si trascinano dentro i temi.
-import { THEMES, getTheme, itemSvg } from './src/themes/index.js?v=22';
+import { THEMES, getTheme, itemSvg } from './src/themes/index.js?v=23';
+import { richText, enableSayWords } from './src/themes/say.js?v=23';
+
+enableSayWords();
 import {
   readEdits, writeEdits, cleanQuestions, exportEdits, importEdits, applyEdits,
   loadSharedEdits, getSharedEdits, setSharedEdits, parseSharedFile, mergeForPublish, SHARED_FILE,
-} from './src/themes/edits.js?v=22';
+} from './src/themes/edits.js?v=23';
 import {
   loadSharedFolders, getSharedFolders, setSharedFolders, exportFolders,
   readFoldersDraft, writeFoldersDraft, currentFolders, groupThemes, cleanFolders, sameFolders, newFolderId, FOLDERS_FILE,
-} from './src/themes/folders.js?v=22';
+} from './src/themes/folders.js?v=23';
 
 const app = document.getElementById('app');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -41,7 +44,7 @@ function questionsHtml(it) {
   return it.questions.map((q, k) => `
     <div class="adm-q">
       <div class="row spread"><b>Domanda ${k + 1}</b><span class="muted small">${q.answer >= 0 ? `Giusta: ${esc(String.fromCharCode(65 + q.answer))}` : ''}</span></div>
-      <p class="adm-qtext">${esc(q.q)}</p>
+      <p class="adm-qtext">${richText(q.q)}</p>
       <ol class="adm-opts">${q.options.map((o, i) => `<li class="${i === q.answer ? 'ok' : ''}">${esc(o)}${i === q.answer ? ' ✓' : ''}</li>`).join('')}</ol>
     </div>`).join('');
 }
@@ -65,6 +68,7 @@ function questionEditor(q, k) {
   return `<fieldset class="adm-q" data-q="${k}">
     <legend>Domanda ${k + 1}</legend>
     <textarea rows="2" name="q" placeholder="Testo della domanda">${esc(q.q)}</textarea>
+    ${/\{[^{}|]+\|[^{}]+\}/.test(q.q) ? '<p class="muted small" style="margin:4px 0">Parole cinesi cliccabili: scrivi {caratteri|pinyin}, per esempio {猫|māo}</p>' : ''}
     <p class="muted small" style="margin:6px 0">Risposte (tocca il cerchio della risposta giusta):</p>
     <div class="adm-opts-edit">${opts.map((o, i) => optionEditor(o, i, k, i === q.answer)).join('')}</div>
     <div class="row">

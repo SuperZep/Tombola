@@ -1,13 +1,17 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT, computeMarkWins,
-} from './src/tombola.js?v=22';
+} from './src/tombola.js?v=23';
 import {
-  THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect, pickValid,
-} from './src/themes/index.js?v=22';
-import { loadSharedEdits } from './src/themes/edits.js?v=22';
-import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=22';
+  THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect, pickValid, itemNameHtml,
+} from './src/themes/index.js?v=23';
+import { richText, plainText, sayWord, enableSayWords } from './src/themes/say.js?v=23';
+import { loadSharedEdits } from './src/themes/edits.js?v=23';
+import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=23';
 import qrcode from './vendor/qrcode.mjs';
+
+// parole delle lingue straniere (temi russo e cinese) da toccare per sentirle
+enableSayWords();
 
 // Domande dei quiz pubblicate dalla pagina amministratori (data/domande.json):
 // si caricano in sottofondo, il master le usa appena arrivano.
@@ -150,10 +154,11 @@ function themeCardHtml(card, theme, { drawn = [], last = null, label = '', tag =
     ${card.exploded ? '<div class="boom-stamp">💥 Cartella esplosa<small>non può più vincere</small></div>' : ''}</div>`;
 }
 
-function lastHtml(theme, last, emptyText) {
+// meaning = mostra il significato delle parole dei temi delle lingue (solo al master)
+function lastHtml(theme, last, emptyText, meaning = false) {
   if (!last) return `<div class="num empty">${emptyText}</div>`;
   if (!theme) return `<div class="num">${last}</div>`;
-  return `<div class="art-last">${itemSvg(theme, last)}</div><div class="art-name">${esc(itemName(theme, last))}</div>`;
+  return `<div class="art-last">${itemSvg(theme, last)}</div><div class="art-name">${itemNameHtml(theme, last, meaning)}</div>`;
 }
 
 function newPrizes(prizes, before, after) {
@@ -820,7 +825,11 @@ function masterDraw() {
   st.drawn.push(n);
   saveMaster();
   const theme = themeOf(st);
-  announce(broadcast(), theme ? itemName(theme, n) : String(n));
+  // nei temi delle lingue la parola estratta si legge nella sua lingua
+  if (theme?.lang) {
+    if (M.voice) sayWord(itemName(theme, n), theme.lang);
+    announce(broadcast());
+  } else announce(broadcast(), theme ? itemName(theme, n) : String(n));
   renderMaster();
   if (document.getElementById('draw')?.disabled) timerStop(); else timerStart();
 }
@@ -993,7 +1002,7 @@ function renderMaster() {
 
     <div class="panel">
       <div class="last">
-        ${lastHtml(theme, last, theme ? 'nessuna estrazione' : 'nessun numero')}
+        ${lastHtml(theme, last, theme ? 'nessuna estrazione' : 'nessun numero', true)}
         <div class="muted small" style="margin-top:6px">${st.drawn.length} / ${st.total} estratti${next ? ` · si gioca per <b>${esc(next.label)}</b>` : ' · partita finita'}</div>
       </div>
       <div class="draw-row">
@@ -1222,7 +1231,7 @@ function askQuestion(cardId, n) {
   const el = document.createElement('div');
   el.className = 'popup-back quiz-back';
   el.innerHTML = `<div class="popup quiz" role="dialog" aria-modal="true">
-    <div class="quiz-item">${itemSvg(theme, n)}<b>${esc(itemName(theme, n))}</b></div>
+    <div class="quiz-item">${itemSvg(theme, n)}<b>${itemNameHtml(theme, n)}</b></div>
     <div class="quiz-body"><p class="muted">Arriva la domanda…</p></div>
     <button class="ghost" id="quiz-close">Chiudi</button></div>`;
   document.body.appendChild(el);
@@ -1247,8 +1256,8 @@ function showQuestion(q, msg, note = '') {
   q.el.querySelector('.quiz-body').innerHTML = `
     ${note}
     <div class="quiz-try${last ? ' last' : ''}">${last ? '⚠️ Ultimo tentativo: se sbagli la cartella esplode!' : `Tentativo ${msg.attempt} di ${msg.max}`}</div>
-    <p class="quiz-q">${esc(msg.text)}</p>
-    <div class="quiz-options">${msg.options.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join('')}</div>`;
+    <p class="quiz-q">${richText(msg.text)}</p>
+    <div class="quiz-options">${msg.options.map((o, i) => `<button class="opt" data-i="${i}">${esc(plainText(o))}</button>`).join('')}</div>`;
   q.el.querySelectorAll('.opt').forEach((b) => { b.onclick = () => {
     if (q.busy || !P.conn?.open) return;
     q.busy = true;
@@ -1280,7 +1289,7 @@ function onResult(msg) {
     q.exploding = true;
     chosen?.classList.add('wrong');
     q.el.querySelector('.quiz-body').insertAdjacentHTML('afterbegin',
-      `<div class="quiz-verdict bad">❌ Sbagliato di nuovo!<small>La risposta giusta era: <b>${esc(msg.right)}</b></small></div>`);
+      `<div class="quiz-verdict bad">❌ Sbagliato di nuovo!<small>La risposta giusta era: <b>${esc(plainText(msg.right))}</b></small></div>`);
     vibrate([80, 60, 80]);
     setTimeout(() => { if (P.quiz === q) closeQuiz(); boom(msg.cardId); }, 2000);
   } else {

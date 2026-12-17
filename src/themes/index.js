@@ -7,22 +7,25 @@
 // l'oggetto in posizione i della lista è il "numero" i + 1.
 // Servono almeno 9 × righe oggetti e, per ognuno, almeno una domanda
 // (meglio due: il secondo tentativo usa una domanda diversa).
-import informatica from './informatica/index.js?v=22';
-import geografia from './geografia/index.js?v=22';
-import economia from './economia/index.js?v=22';
-import musica from './musica/index.js?v=22';
-import cinema from './cinema/index.js?v=22';
-import sport from './sport/index.js?v=22';
-import finanzaBase from './finanza-base/index.js?v=22';
-import finanzaEsperti from './finanza-esperti/index.js?v=22';
-import internet from './internet/index.js?v=22';
-import htmlCss from './html-css/index.js?v=22';
-import cppBase from './cpp-base/index.js?v=22';
-import cppEsperti from './cpp-esperti/index.js?v=22';
-import php from './php/index.js?v=22';
-import { readEditsRaw, parseEdits, applyEdits, getSharedEdits, sharedEditsVersion } from './edits.js?v=22';
+import informatica from './informatica/index.js?v=23';
+import geografia from './geografia/index.js?v=23';
+import economia from './economia/index.js?v=23';
+import musica from './musica/index.js?v=23';
+import cinema from './cinema/index.js?v=23';
+import sport from './sport/index.js?v=23';
+import finanzaBase from './finanza-base/index.js?v=23';
+import finanzaEsperti from './finanza-esperti/index.js?v=23';
+import internet from './internet/index.js?v=23';
+import htmlCss from './html-css/index.js?v=23';
+import cppBase from './cpp-base/index.js?v=23';
+import cppEsperti from './cpp-esperti/index.js?v=23';
+import php from './php/index.js?v=23';
+import russo from './russo/index.js?v=23';
+import cinese from './cinese/index.js?v=23';
+import { sayHtml } from './say.js?v=23';
+import { readEditsRaw, parseEdits, applyEdits, getSharedEdits, sharedEditsVersion } from './edits.js?v=23';
 
-export const THEMES = Object.freeze(Object.fromEntries([informatica, geografia, economia, musica, cinema, sport, finanzaBase, finanzaEsperti, internet, htmlCss, cppBase, cppEsperti, php].map((t) => [t.id, t])));
+export const THEMES = Object.freeze(Object.fromEntries([informatica, geografia, economia, musica, cinema, sport, finanzaBase, finanzaEsperti, internet, htmlCss, cppBase, cppEsperti, php, russo, cinese].map((t) => [t.id, t])));
 
 export const MAX_TRIES = 2; // al secondo errore la cartella esplode
 
@@ -49,7 +52,7 @@ const attr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').rep
 export function itemSvg(theme, n, cls = '') {
   const it = themeItem(theme, n);
   if (!it) return '';
-  if (theme.images) return `<img class="art ${cls}" src="${theme.images}/${String(n).padStart(2, '0')}.png?v=22" alt="${attr(it.name)}" draggable="false">`;
+  if (theme.images) return `<img class="art ${cls}" src="${theme.images}/${String(n).padStart(2, '0')}.png?v=23" alt="${attr(it.name)}" draggable="false">`;
   return `<svg class="art ${cls}" viewBox="0 0 64 64" role="img" aria-label="${attr(it.name)}">${it.art}</svg>`;
 }
 
@@ -72,6 +75,16 @@ export function softHyphens(word) {
     if (split) out += '\u00AD';
   }
   return out;
+}
+
+// Nome dell'oggetto in HTML: nei temi delle lingue la parola si può toccare
+// (il cinese mostra il pinyin con i toni e la pronuncia; il russo si fa sentire).
+// withMeaning = aggiunge il significato in italiano (lo vede solo il master).
+export function itemNameHtml(theme, n, withMeaning = false) {
+  const it = themeItem(theme, n);
+  if (!it) return attr(n);
+  const word = theme.lang ? sayHtml(it.name, it.py ?? '', theme.lang) : attr(it.name);
+  return withMeaning && it.it ? `${word} <small class="meaning">${attr(it.it)}</small>` : word;
 }
 
 // Nome breve da scrivere sotto l'immagine.
