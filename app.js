@@ -1,13 +1,13 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT, computeMarkWins,
-} from './src/tombola.js?v=30';
+} from './src/tombola.js?v=31';
 import {
   THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect, pickValid, itemNameHtml,
-} from './src/themes/index.js?v=30';
-import { richText, plainText, sayWord, enableSayWords } from './src/themes/say.js?v=30';
-import { loadSharedEdits } from './src/themes/edits.js?v=30';
-import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=30';
+} from './src/themes/index.js?v=31';
+import { richText, plainText, sayWord, enableSayWords } from './src/themes/say.js?v=31';
+import { loadSharedEdits } from './src/themes/edits.js?v=31';
+import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=31';
 import qrcode from './vendor/qrcode.mjs';
 
 // parole delle lingue straniere (temi russo e cinese) da toccare per sentirle
@@ -460,7 +460,7 @@ function renderCreate() {
       <div id="prizes" class="checks"></div>
       <p class="muted small">La tombola classica è 90 numeri, 3 righe, 15 numeri per cartella. Le cartelle hanno sempre 9 colonne.</p>
       <label for="def">Cartelle per ogni giocatore che entra</label>
-      <input id="def" type="number" inputmode="numeric" min="0" max="20" value="1">
+      <input id="def" type="number" inputmode="numeric" min="0" max="20" value="2">
       <p class="muted small">Poi puoi cambiarle per ciascuno prima di iniziare a estrarre.</p>
       <button id="go" class="big">Crea partita</button>
       <button id="back" class="ghost">Indietro</button>
