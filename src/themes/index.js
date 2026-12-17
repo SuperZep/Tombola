@@ -1,20 +1,24 @@
 // Registro dei temi della tombola tematica.
-// Per aggiungere un tema: crea un file come informatica.js (id, name, emoji,
-// description, images, items: [{ name, label, art, questions: [{ q, options, answer }] }]),
-// genera le immagini con `node tools/render-theme.mjs <id>` e aggiungilo a THEMES qui sotto. Ogni oggetto prende il posto di un numero:
+// Ogni tema ha la sua cartella: src/themes/<id>/index.js con i dati (id, name, emoji,
+// description, images, items: [{ name, label, art, questions: [{ q, options, answer }] }])
+// e src/themes/<id>/img/NN.png con le immagini.
+// Per aggiungere un tema: crea la cartella come informatica/, genera le immagini con
+// `node tools/render-theme.mjs <id>` e aggiungilo a THEMES qui sotto. Ogni oggetto prende il posto di un numero:
 // l'oggetto in posizione i della lista è il "numero" i + 1.
 // Servono almeno 9 × righe oggetti e, per ognuno, almeno una domanda
 // (meglio due: il secondo tentativo usa una domanda diversa).
-import informatica from './informatica.js?v=16';
-import geografia from './geografia.js?v=16';
-import economia from './economia.js?v=16';
-import musica from './musica.js?v=16';
-import cinema from './cinema.js?v=16';
-import sport from './sport.js?v=16';
-import finanzaBase from './finanza-base.js?v=16';
-import finanzaEsperti from './finanza-esperti.js?v=16';
+import informatica from './informatica/index.js?v=17';
+import geografia from './geografia/index.js?v=17';
+import economia from './economia/index.js?v=17';
+import musica from './musica/index.js?v=17';
+import cinema from './cinema/index.js?v=17';
+import sport from './sport/index.js?v=17';
+import finanzaBase from './finanza-base/index.js?v=17';
+import finanzaEsperti from './finanza-esperti/index.js?v=17';
+import internet from './internet/index.js?v=17';
+import htmlCss from './html-css/index.js?v=17';
 
-export const THEMES = Object.freeze(Object.fromEntries([informatica, geografia, economia, musica, cinema, sport, finanzaBase, finanzaEsperti].map((t) => [t.id, t])));
+export const THEMES = Object.freeze(Object.fromEntries([informatica, geografia, economia, musica, cinema, sport, finanzaBase, finanzaEsperti, internet, htmlCss].map((t) => [t.id, t])));
 
 export const MAX_TRIES = 2; // al secondo errore la cartella esplode
 
@@ -32,7 +36,7 @@ const attr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').rep
 export function itemSvg(theme, n, cls = '') {
   const it = themeItem(theme, n);
   if (!it) return '';
-  if (theme.images) return `<img class="art ${cls}" src="${theme.images}/${String(n).padStart(2, '0')}.png?v=16" alt="${attr(it.name)}" draggable="false">`;
+  if (theme.images) return `<img class="art ${cls}" src="${theme.images}/${String(n).padStart(2, '0')}.png?v=17" alt="${attr(it.name)}" draggable="false">`;
   return `<svg class="art ${cls}" viewBox="0 0 64 64" role="img" aria-label="${attr(it.name)}">${it.art}</svg>`;
 }
 
@@ -40,7 +44,7 @@ export function itemSvg(theme, n, cls = '') {
 // così nelle caselle strette le parole vanno a capo col trattino e non a caso.
 const VOW = /[aeiouàèéìòù]/i;
 export function softHyphens(word) {
-  word = word.replace(/\u00AD/g, '');
+  if (word.includes('\u00AD')) return word; // trattini già scelti a mano nel tema
   if (word.length < 6 || /[^a-zàèéìòù]/i.test(word)) return word;
   let out = '';
   for (let i = 0; i < word.length; i++) {

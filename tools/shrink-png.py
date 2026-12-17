@@ -1,5 +1,5 @@
 # Riduce i PNG di un tema a 200 colori (file molto più leggeri) senza
-# sporcare le zone trasparenti. Uso: python3 tools/shrink-png.py assets/themes/informatica
+# sporcare le zone trasparenti. Uso: python3 tools/shrink-png.py src/themes/informatica/img
 import sys, glob
 from PIL import Image
 

@@ -2,7 +2,7 @@
 // popolazione, economia ed energia. Disegni originali in SVG.
 // Ogni domanda ha la risposta giusta come prima opzione (le risposte vengono
 // mescolate quando la domanda arriva al giocatore).
-import { C, times, text, star, sun } from './draw.js?v=16';
+import { C, times, text, star, sun } from '../draw.js?v=17';
 
 const { K, D, M, G, L, W, Y, R, B, SEA, SKY, LEAF, DLEAF, SAND, BROWN, ORANGE, PINK, PAPER, SNOW, ROCK } = C;
 const Q = (q, ...options) => ({ q, options, answer: 0 });
@@ -382,6 +382,6 @@ export default {
   name: 'Geografia',
   emoji: '🌍',
   description: 'Paesaggi, clima e popolazione (biennio ITES)',
-  images: 'assets/themes/geografia',
+  images: 'src/themes/geografia/img',
   items,
 };
