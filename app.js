@@ -1,12 +1,12 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT, computeMarkWins,
-} from './src/tombola.js?v=21';
+} from './src/tombola.js?v=22';
 import {
   THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect, pickValid,
-} from './src/themes/index.js?v=21';
-import { loadSharedEdits } from './src/themes/edits.js?v=21';
-import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=21';
+} from './src/themes/index.js?v=22';
+import { loadSharedEdits } from './src/themes/edits.js?v=22';
+import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=22';
 import qrcode from './vendor/qrcode.mjs';
 
 // Domande dei quiz pubblicate dalla pagina amministratori (data/domande.json):
@@ -893,6 +893,36 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+// Riquadro accanto al timer (tombola tematica): per l'ultimo oggetto estratto,
+// quante caselle vanno chiuse nelle cartelle in gioco e quanti hanno già risposto
+// (casella chiusa = risposta giusta, cartella esplosa su quell'oggetto = sbagliata).
+function answerStats(st, n) {
+  const at = st.drawn.indexOf(n);
+  const s = { total: 0, ok: 0, boom: 0, wrong: 0 };
+  if (at < 0) return s;
+  const closed = new Set((st.marks ?? []).filter((m) => m.n === n).map((m) => m.cardId));
+  for (const c of st.cards) {
+    if (!cardNumbers(c.grid).includes(n) || at < (c.since ?? 0)) continue;
+    if (c.exploded && c.exploded !== n && st.drawn.indexOf(c.exploded) < at) continue; // già fuori prima
+    s.total++;
+    if (closed.has(c.id)) s.ok++;
+    else if (c.exploded === n) s.boom++;
+    else if (st.tries?.[c.id]?.[n]?.fails) s.wrong++;
+  }
+  return s;
+}
+
+function answersBoxHtml(st, last) {
+  if (last == null) return `<div class="answers" aria-label="Risposte"><span class="answers-num">–</span><span class="answers-lbl">risposte</span></div>`;
+  const s = answerStats(st, last);
+  if (!s.total) return `<div class="answers none" aria-label="Nessuna cartella ha questa casella"><span class="answers-num">0</span><span class="answers-lbl">caselle</span></div>`;
+  const answered = s.ok + s.boom;
+  const all = answered === s.total;
+  const detail = [`✔${s.ok}`, s.wrong ? `✖${s.wrong}` : '', s.boom ? `💥${s.boom}` : ''].filter(Boolean).join(' ');
+  return `<div class="answers${all ? ' all' : ''}" title="Hanno risposto ${answered} su ${s.total} caselle da chiudere" aria-label="Hanno risposto ${answered} su ${s.total}">
+    <span class="answers-num">${answered}/${s.total}</span><span class="answers-lbl">risposte</span>${answered || s.wrong ? `<span class="answers-det">${detail}</span>` : ''}</div>`;
+}
+
 function renderMaster() {
   const st = M.state;
   if (!st) return;
@@ -969,6 +999,7 @@ function renderMaster() {
       <div class="draw-row">
         <button id="draw" class="big" ${done || !st.cards.length ? 'disabled' : ''}>${started ? 'Estrai' : `Inizia: estrai ${theme ? 'la prima immagine' : 'il primo numero'}`}</button>
         <button id="timer" class="timer" type="button" ${done ? 'disabled' : ''}><span class="timer-icon">▶</span><span class="timer-time">${fmtTime(T.dur)}</span></button>
+        ${theme ? answersBoxHtml(st, last) : ''}
       </div>
       <div class="row spread timer-set">
         <span class="row" style="gap:6px"><span class="muted small">Timer</span>
