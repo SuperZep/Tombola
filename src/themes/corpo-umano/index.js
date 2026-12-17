@@ -4,7 +4,7 @@
 // Disegni originali in SVG; due domande per ogni parte del corpo.
 // Ogni domanda ha la risposta giusta come prima opzione (le risposte vengono
 // mescolate quando la domanda arriva al giocatore).
-import { C, times, text, star } from '../draw.js?v=30';
+import { C, times, text, star } from '../draw.js?v=31';
 
 const { K, D, M, G, L, W, Y, B, R, V, SKY, LEAF, BROWN, ORANGE, PINK, PAPER, SAND } = C;
 const Q = (q, ...options) => ({ q, options, answer: 0 });
