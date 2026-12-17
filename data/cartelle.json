@@ -1,6 +1,6 @@
 {
   "format": "tombola-folders/1",
-  "saved": "2026-12-17T20:00:08.889Z",
+  "saved": "2026-12-17T20:34:13.129Z",
   "folders": [
     {
       "id": "cmxrx33jiivet",
@@ -28,9 +28,7 @@
       "themes": [
         "economia",
         "finanza-base",
-        "finanza-esperti",
-        "economia-politica",
-        "diritto"
+        "finanza-esperti"
       ]
     },
     {
@@ -47,6 +45,14 @@
         "musica",
         "cinema",
         "sport"
+      ]
+    },
+    {
+      "id": "cmxs0oswsbxf7",
+      "name": "Diritto ed Economia Politica",
+      "themes": [
+        "economia-politica",
+        "diritto"
       ]
     }
   ]
