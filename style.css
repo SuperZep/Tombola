@@ -447,3 +447,21 @@ fieldset.adm-q legend { font-weight: 700; padding: 0 4px; }
 .fold-new input { flex: 1; min-width: 0; }
 .fold-new button { flex: none; margin: 0; }
 .adm-draft { color: #c25e00; font-style: normal; font-weight: 700; }
+
+/* timer accanto a Estrai */
+.draw-row { display: flex; gap: 8px; align-items: stretch; margin-top: 12px; }
+.draw-row button.big { flex: 1; margin-top: 0; }
+button.timer {
+  min-width: 96px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: #efe3d2; color: var(--ink); font-variant-numeric: tabular-nums; padding: 8px 10px;
+}
+button.timer .timer-time { font-size: 1.35rem; font-weight: 800; }
+button.timer .timer-icon { font-size: .8rem; opacity: .7; }
+button.timer.running { background: var(--ok); color: #fff; }
+button.timer.low { background: #e08a00; }
+button.timer.ringing { background: var(--red); color: #fff; animation: timer-flash .5s ease-in-out 6 alternate; }
+button.timer.ringing .timer-time { font-size: 1.1rem; }
+@keyframes timer-flash { from { transform: scale(1); } to { transform: scale(1.08); } }
+.timer-set { margin-top: 8px; }
+.timer-set .round { width: 32px; height: 32px; font-size: 1.1rem; }
+.timer-set .switch { margin: 0; font-weight: 500; }

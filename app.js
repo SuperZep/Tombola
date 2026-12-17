@@ -1,12 +1,12 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT, computeMarkWins,
-} from './src/tombola.js?v=20';
+} from './src/tombola.js?v=21';
 import {
   THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect, pickValid,
-} from './src/themes/index.js?v=20';
-import { loadSharedEdits } from './src/themes/edits.js?v=20';
-import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=20';
+} from './src/themes/index.js?v=21';
+import { loadSharedEdits } from './src/themes/edits.js?v=21';
+import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=21';
 import qrcode from './vendor/qrcode.mjs';
 
 // Domande dei quiz pubblicate dalla pagina amministratori (data/domande.json):
@@ -746,6 +746,73 @@ function speak(text) {
   speechSynthesis.speak(u);
 }
 
+// ---------- timer tra un'estrazione e l'altra ----------
+// Parte da solo a ogni estrazione; il master lo mette in pausa o lo riavvia
+// toccandolo. Allo scadere suona e vibra; se richiesto estrae da solo.
+const TIMER_KEY = 'tombola-timer';
+const T = { dur: 30, auto: false, endAt: 0, left: 0, running: false, ringing: false, ...(load(TIMER_KEY) ?? {}) };
+T.running = false; T.ringing = false; T.left = T.dur;
+const fmtTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const timerLeft = () => (T.running ? Math.max(0, Math.ceil((T.endAt - Date.now()) / 1000)) : T.left);
+const saveTimer = () => save(TIMER_KEY, { dur: T.dur, auto: T.auto });
+
+function timerStart(secs = T.dur) {
+  T.left = secs; T.endAt = Date.now() + secs * 1000; T.running = true; T.ringing = false;
+  paintTimer();
+}
+function timerPause() { T.left = timerLeft(); T.running = false; paintTimer(); }
+function timerStop() { T.running = false; T.ringing = false; T.left = T.dur; paintTimer(); }
+function timerTap() {
+  if (T.running) timerPause();
+  else timerStart(T.ringing || T.left <= 0 ? T.dur : T.left);
+}
+function timerSetDur(d) {
+  T.dur = Math.max(5, Math.min(600, d));
+  saveTimer();
+  if (!T.running) { T.left = T.dur; T.ringing = false; }
+  paintTimer();
+}
+
+function playBeep() {
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  const t0 = audioCtx.currentTime + 0.02;
+  [0, 0.25, 0.5].forEach((d, i) => {
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = 'square'; o.frequency.value = i === 2 ? 1320 : 880;
+    g.gain.setValueAtTime(0.0001, t0 + d);
+    g.gain.exponentialRampToValueAtTime(0.15, t0 + d + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.18);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t0 + d); o.stop(t0 + d + 0.2);
+  });
+}
+
+function paintTimer() {
+  const el = document.getElementById('timer');
+  if (!el) return;
+  const left = timerLeft();
+  el.querySelector('.timer-time').textContent = T.ringing ? 'Tempo!' : fmtTime(left);
+  el.querySelector('.timer-icon').textContent = T.running ? '❚❚' : '▶';
+  el.classList.toggle('running', T.running);
+  el.classList.toggle('low', T.running && left <= 5);
+  el.classList.toggle('ringing', T.ringing);
+  el.setAttribute('aria-label', T.running ? `Timer: ${left} secondi, tocca per mettere in pausa` : 'Timer fermo, tocca per avviarlo');
+  const d = document.getElementById('timer-dur');
+  if (d) d.textContent = `${T.dur} s`;
+}
+
+setInterval(() => {
+  if (!T.running) return;
+  if (timerLeft() > 0) { paintTimer(); return; }
+  T.running = false; T.left = 0; T.ringing = true;
+  paintTimer();
+  playBeep(); vibrate([200, 100, 200]);
+  // il bottone Estrai è disattivato a partita finita o senza cartelle
+  const btn = document.getElementById('draw');
+  if (T.auto && M.state && btn && !btn.disabled) masterDraw();
+}, 250);
+
 function masterDraw() {
   const st = M.state;
   const n = drawNumber(st.total, st.drawn);
@@ -755,6 +822,7 @@ function masterDraw() {
   const theme = themeOf(st);
   announce(broadcast(), theme ? itemName(theme, n) : String(n));
   renderMaster();
+  if (document.getElementById('draw')?.disabled) timerStop(); else timerStart();
 }
 
 // mostra e annuncia i premi appena vinti; `say` = cosa leggere prima (il numero estratto)
@@ -808,6 +876,7 @@ function masterEnd() {
   setTimeout(() => {
     M.peer?.destroy();
     M.peer = null; M.conns.clear(); M.state = null;
+    timerStop();
     localStorage.removeItem(MASTER_KEY);
     M.wakeLock?.release?.().catch(() => {});
     renderHome();
@@ -897,7 +966,17 @@ function renderMaster() {
         ${lastHtml(theme, last, theme ? 'nessuna estrazione' : 'nessun numero')}
         <div class="muted small" style="margin-top:6px">${st.drawn.length} / ${st.total} estratti${next ? ` · si gioca per <b>${esc(next.label)}</b>` : ' · partita finita'}</div>
       </div>
-      <button id="draw" class="big" ${done || !st.cards.length ? 'disabled' : ''}>${started ? 'Estrai' : `Inizia: estrai ${theme ? 'la prima immagine' : 'il primo numero'}`}</button>
+      <div class="draw-row">
+        <button id="draw" class="big" ${done || !st.cards.length ? 'disabled' : ''}>${started ? 'Estrai' : `Inizia: estrai ${theme ? 'la prima immagine' : 'il primo numero'}`}</button>
+        <button id="timer" class="timer" type="button" ${done ? 'disabled' : ''}><span class="timer-icon">▶</span><span class="timer-time">${fmtTime(T.dur)}</span></button>
+      </div>
+      <div class="row spread timer-set">
+        <span class="row" style="gap:6px"><span class="muted small">Timer</span>
+          <button id="timer-minus" class="round secondary" type="button" aria-label="Meno 5 secondi">−</button>
+          <b id="timer-dur">${T.dur} s</b>
+          <button id="timer-plus" class="round secondary" type="button" aria-label="Più 5 secondi">+</button></span>
+        <label class="switch small"><input type="checkbox" id="timer-auto" ${T.auto ? 'checked' : ''}> Estrai da solo allo scadere</label>
+      </div>
       ${!st.cards.length ? '<p class="muted small center">Serve almeno una cartella per iniziare.</p>' : ''}
       <div class="row spread" style="margin-top:8px">
         <label class="switch"><input type="checkbox" id="voice" ${M.voice ? 'checked' : ''}> Leggi ${theme ? 'le estrazioni' : 'i numeri'} ad alta voce</label>
@@ -917,6 +996,12 @@ function renderMaster() {
   const minibox = document.getElementById('minibox');
   if (minibox) minibox.ontoggle = (e) => { M.showMinis = e.target.open; };
   document.getElementById('draw').onclick = masterDraw;
+  document.getElementById('timer').onclick = timerTap;
+  document.getElementById('timer-minus').onclick = () => timerSetDur(T.dur - 5);
+  document.getElementById('timer-plus').onclick = () => timerSetDur(T.dur + 5);
+  document.getElementById('timer-auto').onchange = (e) => { T.auto = e.target.checked; saveTimer(); };
+  if (done && (T.running || T.ringing)) timerStop();
+  paintTimer();
   document.getElementById('undo').onclick = masterUndo;
   document.getElementById('end').onclick = masterEnd;
   document.getElementById('voice').onchange = (e) => { M.voice = e.target.checked; if (M.voice) speak('Voce attiva'); };
