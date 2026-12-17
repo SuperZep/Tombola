@@ -474,3 +474,12 @@ button.timer.ringing .timer-time { font-size: 1.1rem; }
 .timer-set { margin-top: 8px; }
 .timer-set .round { width: 32px; height: 32px; font-size: 1.1rem; }
 .timer-set .switch { margin: 0; font-weight: 500; }
+
+/* parole delle lingue straniere: si toccano per vedere il pinyin e sentirle */
+.say { cursor: pointer; border-bottom: 2px dotted currentColor; border-radius: 2px; -webkit-tap-highlight-color: transparent; }
+.say:hover, .say:focus-visible { background: rgba(217, 83, 79, .12); outline: none; }
+ruby.say { ruby-position: over; padding: 0 1px; }
+ruby.say rt { font-size: .6em; font-weight: 700; color: var(--red); visibility: hidden; letter-spacing: .02em; }
+ruby.say.show rt { visibility: visible; }
+.art-name .meaning { display: block; font-size: .8rem; font-weight: 600; color: var(--muted, #6b7385); }
+ruby.say + ruby.say { margin-left: .14em; }
