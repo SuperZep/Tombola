@@ -65,7 +65,7 @@ test('ogni oggetto ha la sua immagine PNG', async () => {
 });
 
 // stesso modulo (con ?v) usato da src/themes/index.js
-import { applyEdits, cleanQuestions, exportEdits, importEdits } from '../src/themes/edits.js?v=27';
+import { applyEdits, cleanQuestions, exportEdits, importEdits } from '../src/themes/edits.js?v=28';
 import { pickValid } from '../src/themes/index.js';
 
 test('domande modificate: pulizia e controlli', () => {
@@ -106,7 +106,7 @@ test('domande modificate: esporta e importa', () => {
   assert.throws(() => importEdits('non json', THEMES));
 });
 
-import { mergeForPublish, setSharedEdits, parseSharedFile } from '../src/themes/edits.js?v=27';
+import { mergeForPublish, setSharedEdits, parseSharedFile } from '../src/themes/edits.js?v=28';
 
 test('domande pubblicate: unione con la bozza e livelli', () => {
   const t = THEMES.cinema;
@@ -128,7 +128,7 @@ test('domande pubblicate: unione con la bozza e livelli', () => {
   assert.deepEqual(getTheme('cinema').items[0].questions, t.items[0].questions);
 });
 
-import { richText, plainText } from '../src/themes/say.js?v=27';
+import { richText, plainText } from '../src/themes/say.js?v=28';
 
 test('temi delle lingue: russo e cinese con 36 parole e due domande', () => {
   for (const id of ['russo', 'cinese']) {
