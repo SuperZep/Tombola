@@ -5,8 +5,8 @@
 // con l'accento tonico segnato sulla vocale.
 // Ogni domanda ha la risposta giusta come prima opzione (le risposte vengono
 // mescolate quando la domanda arriva al giocatore).
-import { C } from '../draw.js?v=29';
-import { A } from '../lingue-art.js?v=29';
+import { C } from '../draw.js?v=30';
+import { A } from '../lingue-art.js?v=30';
 
 const { B, R, V, ORANGE } = C;
 const Q = (q, ...options) => ({ q, options, answer: 0 });

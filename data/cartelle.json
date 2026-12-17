@@ -11,7 +11,8 @@
         "cpp-esperti",
         "cpp-base",
         "php",
-        "html-css"
+        "html-css",
+        "excel"
       ]
     },
     {
