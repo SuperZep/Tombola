@@ -450,7 +450,7 @@ const items = [
 export default {
   id: 'informatica',
   // immagini PNG generate dai disegni qui sopra con tools/render-theme.mjs
-  images: 'assets/themes/informatica',
+  images: 'src/themes/informatica/img',
   name: 'Informatica',
   emoji: '💻',
   description: 'Componenti del PC e periferiche',

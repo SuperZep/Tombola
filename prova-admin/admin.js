@@ -3,11 +3,11 @@
 // "Pubblica per tutti" finiscono con un commit su GitHub nel file
 // data/domande.json del sito, che ogni telefono legge all'avvio
 // (vedi src/themes/edits.js).
-import { THEMES, getTheme, itemSvg } from './src/themes/index.js?v=17';
+import { THEMES, getTheme, itemSvg } from './src/themes/index.js?v=18';
 import {
   readEdits, writeEdits, cleanQuestions, exportEdits, importEdits, applyEdits,
   loadSharedEdits, getSharedEdits, setSharedEdits, parseSharedFile, mergeForPublish, SHARED_FILE,
-} from './src/themes/edits.js?v=17';
+} from './src/themes/edits.js?v=18';
 
 const app = document.getElementById('app');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

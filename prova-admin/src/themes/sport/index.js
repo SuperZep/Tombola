@@ -2,7 +2,7 @@
 // senza loghi di squadre, simboli registrati o atleti reali.
 // Ogni domanda ha la risposta giusta come prima opzione (le risposte vengono
 // mescolate quando la domanda arriva al giocatore).
-import { C, times, text, star } from './draw.js?v=17';
+import { C, times, text, star } from '../draw.js?v=18';
 
 const { K, D, M, G, L, W, Y, R, B, B2, SEA, SKY, LEAF, DLEAF, BROWN, ORANGE, PAPER, SNOW } = C;
 const GOLD = '#e0b040';
@@ -341,6 +341,6 @@ export default {
   name: 'Sport',
   emoji: '⚽',
   description: 'Attrezzi, discipline e regole dello sport',
-  images: 'assets/themes/sport',
+  images: 'src/themes/sport/img',
   items,
 };
