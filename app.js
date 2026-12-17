@@ -1,13 +1,13 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT, computeMarkWins,
-} from './src/tombola.js?v=23';
+} from './src/tombola.js?v=24';
 import {
   THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect, pickValid, itemNameHtml,
-} from './src/themes/index.js?v=23';
-import { richText, plainText, sayWord, enableSayWords } from './src/themes/say.js?v=23';
-import { loadSharedEdits } from './src/themes/edits.js?v=23';
-import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=23';
+} from './src/themes/index.js?v=24';
+import { richText, plainText, sayWord, enableSayWords } from './src/themes/say.js?v=24';
+import { loadSharedEdits } from './src/themes/edits.js?v=24';
+import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=24';
 import qrcode from './vendor/qrcode.mjs';
 
 // parole delle lingue straniere (temi russo e cinese) da toccare per sentirle

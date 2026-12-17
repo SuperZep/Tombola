@@ -4,23 +4,23 @@
 // data/domande.json e data/cartelle.json del sito, che ogni telefono legge
 // all'avvio (vedi src/themes/edits.js e src/themes/folders.js).
 // Qui si creano anche le cartelle dei temi e ci si trascinano dentro i temi.
-import { THEMES, getTheme, itemSvg } from './src/themes/index.js?v=23';
-import { richText, enableSayWords } from './src/themes/say.js?v=23';
+import { THEMES, getTheme, itemSvg } from './src/themes/index.js?v=24';
+import { richText, enableSayWords } from './src/themes/say.js?v=24';
 
 enableSayWords();
 import {
   readEdits, writeEdits, cleanQuestions, exportEdits, importEdits, applyEdits,
   loadSharedEdits, getSharedEdits, setSharedEdits, parseSharedFile, mergeForPublish, SHARED_FILE,
-} from './src/themes/edits.js?v=23';
+} from './src/themes/edits.js?v=24';
 import {
   loadSharedFolders, getSharedFolders, setSharedFolders, exportFolders,
   readFoldersDraft, writeFoldersDraft, currentFolders, groupThemes, cleanFolders, sameFolders, newFolderId, FOLDERS_FILE,
-} from './src/themes/folders.js?v=23';
+} from './src/themes/folders.js?v=24';
 
 const app = document.getElementById('app');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ids = Object.keys(THEMES);
-const S = { theme: new URLSearchParams(location.search).get('tema') || ids[0], search: '', open: null };
+const S = { theme: new URLSearchParams(location.search).get('tema') || ids[0], search: '', open: null, pubError: '' };
 if (!THEMES[S.theme]) S.theme = ids[0];
 
 let toastTimer;
@@ -341,7 +341,11 @@ function download(name, text) {
 // ----- pubblicazione su GitHub -----
 const TOKEN_KEY = 'tombola-gh-token';
 const getToken = () => { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; } };
-const TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new';
+// Modulo di GitHub già compilato: nome, proprietario, durata 1 anno, permesso Contents in scrittura.
+const tokenUrl = () => `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({
+  name: 'Tombola amministratori', description: 'Pubblica domande e cartelle dalla pagina admin della Tombola',
+  target_name: target().owner, expires_in: '366', contents: 'write',
+})}`;
 
 // Repository e percorso del file, ricavati dall'indirizzo della pagina
 // (https://<owner>.github.io/<repo>/<cartella>/admin.html).
@@ -357,12 +361,22 @@ function target() {
 const b64encode = (str) => { const bytes = new TextEncoder().encode(str); let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(bin); };
 const b64decode = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
 
-async function ghError(r) {
-  if (r.status === 401) return new Error('Token non valido o scaduto: creane uno nuovo');
-  if (r.status === 403 || r.status === 404) return new Error('Il token non può scrivere nel repository: controlla repository e permesso "Contents: Read and write"');
-  if (r.status === 409 || r.status === 422) return new Error('Il file è cambiato nel frattempo: riprova');
-  let msg = ''; try { msg = (await r.json()).message; } catch { /* niente */ }
-  return new Error(`GitHub ha risposto ${r.status}${msg ? `: ${msg}` : ''}`);
+// Errore di GitHub con il motivo e cosa fare; `status` serve a chi chiama.
+async function ghError(r, file) {
+  let msg = ''; try { msg = (await r.json()).message || ''; } catch { /* niente */ }
+  const { owner, repo } = target();
+  const hints = {
+    401: 'Il token non è valido o è scaduto: rimuovilo e creane uno nuovo.',
+    403: /rate limit/i.test(msg)
+      ? 'GitHub ha bloccato per qualche minuto le richieste: riprova più tardi.'
+      : `Il token vede il repository ma non può scriverci: nel token serve "Contents: Read and write" (e "Resource owner" ${owner}).`,
+    404: `Il token non vede il repository ${owner}/${repo}: nel token scegli "Only select repositories" → ${repo} e "Resource owner" ${owner}.`,
+    409: 'Il file è cambiato nel frattempo: riprova.',
+    422: 'Il file è cambiato nel frattempo: riprova.',
+  };
+  const e = new Error(`${hints[r.status] ?? 'GitHub non ha accettato la pubblicazione.'} (${file ? `${file}: ` : ''}GitHub ${r.status}${msg ? ` «${msg}»` : ''})`);
+  e.status = r.status;
+  return e;
 }
 
 // Legge un file del sito su GitHub, lo trasforma con `make(testoAttuale)`
@@ -371,13 +385,29 @@ async function commitFile(file, make) {
   const { owner, repo, dir } = target();
   const api = `https://api.github.com/repos/${owner}/${repo}/contents/${[...dir, file].join('/')}`;
   const headers = { Authorization: `Bearer ${getToken()}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
-  const r = await fetch(api, { headers, cache: 'no-store' });
-  let sha;
-  let current = '';
-  if (r.ok) { const j = await r.json(); sha = j.sha; current = b64decode(j.content); } else if (r.status !== 404) throw await ghError(r);
-  const { text, message } = make(current);
-  const w = await fetch(api, { method: 'PUT', headers, body: JSON.stringify({ message, content: b64encode(text), ...(sha ? { sha } : {}) }) });
-  if (!w.ok) throw await ghError(w);
+  // Se nel frattempo il file è cambiato (GitHub risponde 409/422) lo rilegge e riprova.
+  for (let attempt = 1; ; attempt++) {
+    const r = await fetch(`${api}?t=${Date.now()}`, { headers, cache: 'no-store' });
+    let sha;
+    let current = '';
+    if (r.ok) { const j = await r.json(); sha = j.sha; current = b64decode(j.content); } else if (r.status !== 404) throw await ghError(r, file);
+    const { text, message } = make(current);
+    const w = await fetch(api, { method: 'PUT', headers, body: JSON.stringify({ message, content: b64encode(text), ...(sha ? { sha } : {}) }) });
+    if (w.ok) return;
+    const err = await ghError(w, file);
+    if (!(err.status === 409 || err.status === 422) || attempt >= 3) throw err;
+    await new Promise((ok) => setTimeout(ok, 1500 * attempt));
+  }
+}
+
+// Controlla subito il token appena incollato. Una scrittura vuota (senza
+// contenuto) non cambia niente: GitHub risponde 422 se il token può scrivere,
+// 401 se non è valido, 403/404 se può solo leggere o non vede il repository.
+async function checkToken(token) {
+  const { owner, repo, dir } = target();
+  const api = `https://api.github.com/repos/${owner}/${repo}/contents/${[...dir, FOLDERS_FILE].join('/')}`;
+  const r = await fetch(api, { method: 'PUT', headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, body: '{}' });
+  if ([401, 403, 404].includes(r.status)) throw await ghError(r);
 }
 
 async function publishQuestions() {
@@ -401,22 +431,22 @@ async function publishFolders() {
 
 function publishHtml(drafts, folders) {
   const token = getToken();
+  const err = S.pubError ? `<p class="adm-errors small">⚠️ ${esc(S.pubError)}</p>` : '';
   if (!token) {
     return `<p class="small">Per pubblicare serve un <b>token GitHub</b>, da creare una volta sola e incollare qui. Resta solo in questo browser: usalo sul tuo telefono, non su quelli degli altri.</p>
       <ol class="small adm-steps">
-        <li>Apri <a href="${TOKEN_URL}" target="_blank" rel="noopener">GitHub → nuovo token</a> (devi essere entrato con il tuo account).</li>
-        <li>Nome: <i>Tombola domande</i>; scadenza a piacere.</li>
-        <li>Repository access: <b>Only select repositories</b> → <b>${esc(target().repo)}</b>.</li>
-        <li>Permissions → Repository permissions → <b>Contents: Read and write</b>.</li>
-        <li>Generate token, copialo e incollalo qui sotto.</li>
+        <li>Apri <a href="${esc(tokenUrl())}" target="_blank" rel="noopener">GitHub → nuovo token</a> (devi essere entrato con il tuo account): nome, durata e permesso <b>Contents: Read and write</b> sono già compilati.</li>
+        <li>Resource owner: <b>${esc(target().owner)}</b>.</li>
+        <li>Repository access: <b>Only select repositories</b> → <b>${esc(target().repo)}</b> (se lasci "Public repositories" il token può solo leggere e la pubblicazione non va).</li>
+        <li>Controlla che in Permissions ci sia <b>Contents: Read and write</b>, poi Generate token, copialo e incollalo qui sotto.</li>
       </ol>
       <input type="text" id="token" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <p><button type="button" class="secondary" id="saveToken">Salva token</button></p>`;
+      <p><button type="button" class="secondary" id="saveToken">Salva token</button></p>${err}`;
   }
   const what = [drafts ? `${drafts} ${drafts === 1 ? 'oggetto' : 'oggetti'} con domande` : '', folders ? 'le cartelle dei temi' : ''].filter(Boolean).join(' e ');
   return `<p class="small">${what ? `<b>In bozza: ${what}</b>. Per ora valgono solo in questo browser.` : 'Nessuna bozza da pubblicare.'}</p>
     <p class="row"><button type="button" id="publish" ${what ? '' : 'disabled'}>🌍 Pubblica per tutti</button>
-    <button type="button" class="ghost small" id="forgetToken">Rimuovi token</button></p>`;
+    <button type="button" class="ghost small" id="forgetToken">Rimuovi token</button></p>${err}`;
 }
 
 function render() {
@@ -490,14 +520,20 @@ function render() {
     S.open = null; render(); toast(draftCount() ? 'Domande originali rimesse nella bozza' : 'Tema ripristinato');
   });
   document.getElementById('export').onclick = () => download(`tombola-domande-${new Date().toISOString().slice(0, 10)}.json`, exportEdits(mergeForPublish(THEMES, getSharedEdits(), readEdits())));
-  document.getElementById('saveToken')?.addEventListener('click', () => {
-    const v = document.getElementById('token').value.trim();
+  document.getElementById('saveToken')?.addEventListener('click', async (ev) => {
+    const v = document.getElementById('token').value.replace(/\s/g, '');
     if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(v)) { toast('Non sembra un token GitHub (inizia con github_pat_)', 4000); return; }
-    localStorage.setItem(TOKEN_KEY, v); render(); toast('Token salvato in questo browser');
+    ev.target.disabled = true; ev.target.textContent = 'Controllo il token…';
+    try {
+      await checkToken(v);
+    } catch (e) {
+      S.pubError = e.message; render(); return;
+    }
+    localStorage.setItem(TOKEN_KEY, v); S.pubError = ''; render(); toast('Token salvato in questo browser');
   });
   document.getElementById('forgetToken')?.addEventListener('click', () => {
     if (!confirm('Rimuovere il token da questo browser?')) return;
-    localStorage.removeItem(TOKEN_KEY); render();
+    localStorage.removeItem(TOKEN_KEY); S.pubError = ''; render();
   });
   document.getElementById('publish')?.addEventListener('click', async (ev) => {
     const nq = draftCount();
@@ -507,9 +543,13 @@ function render() {
     try {
       if (nq) { setSharedEdits(await publishQuestions()); writeEdits({}); }
       if (nf) { setSharedFolders(await publishFolders()); writeFoldersDraft(null); }
-      render();
+      S.pubError = ''; render();
       toast('Pubblicato ✓ Tra circa un minuto vale per tutti', 5000);
-    } catch (e) { toast(e.message, 6000); render(); }
+    } catch (e) {
+      // Un errore di rete (niente risposta da GitHub) non ha lo status.
+      S.pubError = e.status ? e.message : `Non riesco a raggiungere GitHub: controlla la connessione e riprova. (${e.message})`;
+      render(); document.querySelector('.adm-errors')?.scrollIntoView({ block: 'center' });
+    }
   });
   const file = document.getElementById('file');
   document.getElementById('import').onclick = () => file.click();
