@@ -17,9 +17,12 @@ import finanzaBase from './finanza-base/index.js?v=20';
 import finanzaEsperti from './finanza-esperti/index.js?v=20';
 import internet from './internet/index.js?v=20';
 import htmlCss from './html-css/index.js?v=20';
+import cppBase from './cpp-base/index.js?v=20';
+import cppEsperti from './cpp-esperti/index.js?v=20';
+import php from './php/index.js?v=20';
 import { readEditsRaw, parseEdits, applyEdits, getSharedEdits, sharedEditsVersion } from './edits.js?v=20';
 
-export const THEMES = Object.freeze(Object.fromEntries([informatica, geografia, economia, musica, cinema, sport, finanzaBase, finanzaEsperti, internet, htmlCss].map((t) => [t.id, t])));
+export const THEMES = Object.freeze(Object.fromEntries([informatica, geografia, economia, musica, cinema, sport, finanzaBase, finanzaEsperti, internet, htmlCss, cppBase, cppEsperti, php].map((t) => [t.id, t])));
 
 export const MAX_TRIES = 2; // al secondo errore la cartella esplode
 
