@@ -462,6 +462,15 @@ button.timer.low { background: #e08a00; }
 button.timer.ringing { background: var(--red); color: #fff; animation: timer-flash .5s ease-in-out 6 alternate; }
 button.timer.ringing .timer-time { font-size: 1.1rem; }
 @keyframes timer-flash { from { transform: scale(1); } to { transform: scale(1.08); } }
+.answers {
+  min-width: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: #efe3d2; color: var(--ink); border-radius: 10px; padding: 8px 10px; font-variant-numeric: tabular-nums;
+}
+.answers .answers-num { font-size: 1.35rem; font-weight: 800; }
+.answers .answers-lbl { font-size: .75rem; opacity: .8; white-space: nowrap; }
+.answers .answers-det { font-size: .7rem; opacity: .8; white-space: nowrap; }
+.answers.all { background: var(--ok); color: #fff; }
+.answers.none { opacity: .6; }
 .timer-set { margin-top: 8px; }
 .timer-set .round { width: 32px; height: 32px; font-size: 1.1rem; }
 .timer-set .switch { margin: 0; font-weight: 500; }
