@@ -7,17 +7,17 @@
 // l'oggetto in posizione i della lista è il "numero" i + 1.
 // Servono almeno 9 × righe oggetti e, per ognuno, almeno una domanda
 // (meglio due: il secondo tentativo usa una domanda diversa).
-import informatica from './informatica/index.js?v=18';
-import geografia from './geografia/index.js?v=18';
-import economia from './economia/index.js?v=18';
-import musica from './musica/index.js?v=18';
-import cinema from './cinema/index.js?v=18';
-import sport from './sport/index.js?v=18';
-import finanzaBase from './finanza-base/index.js?v=18';
-import finanzaEsperti from './finanza-esperti/index.js?v=18';
-import internet from './internet/index.js?v=18';
-import htmlCss from './html-css/index.js?v=18';
-import { readEditsRaw, parseEdits, applyEdits, getSharedEdits, sharedEditsVersion } from './edits.js?v=18';
+import informatica from './informatica/index.js?v=19';
+import geografia from './geografia/index.js?v=19';
+import economia from './economia/index.js?v=19';
+import musica from './musica/index.js?v=19';
+import cinema from './cinema/index.js?v=19';
+import sport from './sport/index.js?v=19';
+import finanzaBase from './finanza-base/index.js?v=19';
+import finanzaEsperti from './finanza-esperti/index.js?v=19';
+import internet from './internet/index.js?v=19';
+import htmlCss from './html-css/index.js?v=19';
+import { readEditsRaw, parseEdits, applyEdits, getSharedEdits, sharedEditsVersion } from './edits.js?v=19';
 
 export const THEMES = Object.freeze(Object.fromEntries([informatica, geografia, economia, musica, cinema, sport, finanzaBase, finanzaEsperti, internet, htmlCss].map((t) => [t.id, t])));
 
@@ -46,7 +46,7 @@ const attr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').rep
 export function itemSvg(theme, n, cls = '') {
   const it = themeItem(theme, n);
   if (!it) return '';
-  if (theme.images) return `<img class="art ${cls}" src="${theme.images}/${String(n).padStart(2, '0')}.png?v=18" alt="${attr(it.name)}" draggable="false">`;
+  if (theme.images) return `<img class="art ${cls}" src="${theme.images}/${String(n).padStart(2, '0')}.png?v=19" alt="${attr(it.name)}" draggable="false">`;
   return `<svg class="art ${cls}" viewBox="0 0 64 64" role="img" aria-label="${attr(it.name)}">${it.art}</svg>`;
 }
 
