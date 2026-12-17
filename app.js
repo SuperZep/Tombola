@@ -1,12 +1,12 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT, computeMarkWins,
-} from './src/tombola.js?v=19';
+} from './src/tombola.js?v=20';
 import {
   THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect, pickValid,
-} from './src/themes/index.js?v=19';
-import { loadSharedEdits } from './src/themes/edits.js?v=19';
-import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=19';
+} from './src/themes/index.js?v=20';
+import { loadSharedEdits } from './src/themes/edits.js?v=20';
+import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=20';
 import qrcode from './vendor/qrcode.mjs';
 
 // Domande dei quiz pubblicate dalla pagina amministratori (data/domande.json):
