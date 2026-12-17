@@ -223,10 +223,23 @@ button.round { width: 40px; height: 40px; padding: 0; border-radius: 50%; font-s
 
 /* ---------- tombola tematica ---------- */
 .kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.kind:first-child { grid-column: 1 / -1; }
-.kinds .kind:not(:first-child) { align-items: flex-start; padding: 10px; gap: 8px; }
-.kinds .kind:not(:first-child) b { font-size: .95rem; }
-.kinds .kind:not(:first-child) small { font-size: .72rem; line-height: 1.25; }
+.kind.classic { grid-column: 1 / -1; }
+.kinds .kind:not(.classic) { align-items: flex-start; padding: 10px; gap: 8px; }
+.kinds .kind:not(.classic) b { font-size: .95rem; }
+.kinds .kind:not(.classic) small { font-size: .72rem; line-height: 1.25; }
+#kind { display: grid; gap: 8px; }
+.kind-folder { background: #fff; border: 2px solid var(--line); border-radius: 14px; }
+.kind-folder.has-pick { border-color: var(--red); }
+.kind-folder summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px; cursor: pointer; list-style: none; }
+.kind-folder summary::-webkit-details-marker { display: none; }
+.kind-folder summary::after { content: '▾'; margin-left: auto; color: var(--muted); transition: transform .15s; }
+.kind-folder[open] summary::after { transform: rotate(180deg); }
+.kind-folder .kf-ico { font-size: 1.2rem; }
+.kind-folder summary b { font-size: 1.05rem; }
+.kind-folder summary small { color: var(--muted); }
+.kind-folder .kf-pick { flex-basis: 100%; order: 5; font-size: .85rem; font-weight: 700; color: var(--red); }
+.kind-folder .kf-pick:empty { display: none; }
+.kind-folder > .kinds { padding: 0 8px 8px; }
 .kind {
   display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px; cursor: pointer;
   background: #fff; border: 2px solid var(--line); border-radius: 14px; font-weight: 500;
@@ -412,3 +425,25 @@ fieldset.adm-q legend { font-weight: 700; padding: 0 4px; }
 .adm-item.local .adm-name em { color: #c25e00; }
 .adm-steps { padding-left: 20px; line-height: 1.45; }
 .adm-steps a { color: var(--red); font-weight: 700; }
+
+/* cartelle dei temi (admin) */
+.folds { display: grid; gap: 10px; }
+.fold { border: 2px solid var(--line); border-radius: 14px; background: #fff; padding: 8px; }
+.fold.loose { border-style: dashed; background: transparent; }
+.fold-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.fold-head small { font-size: .75rem; }
+.fold-tools { margin-left: auto; display: flex; gap: 2px; }
+.fold-tools button { margin: 0; padding: 4px 8px; min-width: 34px; }
+.fold-drop { display: flex; flex-wrap: wrap; gap: 6px; min-height: 48px; padding: 6px; border-radius: 10px; background: #faf5ee; transition: background .1s; }
+.fold-drop.over { background: #fff1d6; outline: 2px dashed var(--gold); }
+.fold-empty { color: var(--muted); font-size: .8rem; align-self: center; padding: 0 4px; }
+.fold-drop:has(.fold-chip) .fold-empty { display: none; }
+.fold-chip { display: inline-flex; align-items: center; gap: 4px; padding: 8px 10px; background: #fff; border: 1px solid var(--line); border-radius: 999px; font-size: .9rem; font-weight: 600; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.fold-grip { color: var(--muted); font-size: .85rem; }
+.fold-chip.dragging { opacity: .35; border-style: dashed; }
+.fold-ghost { position: fixed; left: 0; top: 0; z-index: 50; pointer-events: none; cursor: grabbing; box-shadow: 0 6px 18px rgba(0,0,0,.25); border-color: var(--red); }
+.fold-dragging, .fold-dragging * { cursor: grabbing !important; }
+.fold-new { margin-top: 10px; flex-wrap: nowrap; }
+.fold-new input { flex: 1; min-width: 0; }
+.fold-new button { flex: none; margin: 0; }
+.adm-draft { color: #c25e00; font-style: normal; font-weight: 700; }

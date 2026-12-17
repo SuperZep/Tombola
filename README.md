@@ -7,6 +7,8 @@ Web app per giocare a tombola dai telefoni, senza server né database.
 
 - **Tombola tematica** (💻 Informatica, 🌍 Geografia, 💶 Economia aziendale, 🎵 Musica, 🎬 Cinema, ⚽ Sport, 🐷 Finanza: principianti, 📈 Finanza: esperti; Geografia ed Economia pensati per il biennio dell'ITES): al posto dei numeri ci sono immagini a tema con il loro nome. Quando esce un'immagine della sua cartella il giocatore la tocca e risponde a una domanda a scelta multipla; se sbaglia ha un secondo tentativo con un'altra domanda, se sbaglia ancora la cartella esplode ed è fuori dal gioco. Le risposte le controlla il telefono del master.
 
+- **Pagina amministratori** (`admin.html`): si modificano le domande dei quiz e si organizzano i temi in **cartelle** (crea, rinomina, elimina, trascina i temi dentro col dito o col mouse). Con "Pubblica per tutti" le modifiche finiscono con un commit in `data/domande.json` e `data/cartelle.json`, che ogni telefono legge all'avvio; in Nuova partita i temi si vedono raggruppati nelle cartelle.
+
 Il telefono del master fa da server: i giocatori si collegano direttamente a lui (WebRTC con [PeerJS](https://peerjs.com)). Se il master chiude la pagina la partita si ferma; riaprendola con "Riprendi partita" i giocatori si ricollegano da soli.
 
 ## Sviluppo

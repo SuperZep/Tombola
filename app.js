@@ -1,16 +1,19 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT, computeMarkWins,
-} from './src/tombola.js?v=19';
+} from './src/tombola.js?v=20';
 import {
   THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect, pickValid,
-} from './src/themes/index.js?v=19';
-import { loadSharedEdits } from './src/themes/edits.js?v=19';
+} from './src/themes/index.js?v=20';
+import { loadSharedEdits } from './src/themes/edits.js?v=20';
+import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=20';
 import qrcode from './vendor/qrcode.mjs';
 
 // Domande dei quiz pubblicate dalla pagina amministratori (data/domande.json):
 // si caricano in sottofondo, il master le usa appena arrivano.
 loadSharedEdits();
+// Cartelle dei temi decise dalla pagina amministratori (data/cartelle.json).
+loadSharedFolders();
 
 const PEER_PREFIX = 'tombola-gm-';
 const MASTER_KEY = 'tombola-master';
@@ -419,15 +422,26 @@ function renderHome() {
 // =====================================================================
 const M = { showJoin: null, state: null, peer: null, conns: new Map(), online: false, note: '', voice: false, wakeLock: null, last: null };
 
+// Scelta del tipo di tombola: la classica, poi i temi raggruppati nelle
+// cartelle decise dagli amministratori, poi i temi senza cartella.
+function kindChoicesHtml() {
+  const themeIds = Object.keys(THEMES);
+  const { folders, loose } = groupThemes(currentFolders(themeIds), themeIds);
+  const kind = (t) => `<label class="kind"><input type="radio" name="kind" value="${esc(t.id)}"><span><b>${esc(t.emoji)} ${esc(t.name)}</b><small>${esc(t.description)}</small></span></label>`;
+  return `<div class="kinds"><label class="kind classic"><input type="radio" name="kind" value="" checked><span><b>🎱 Classica</b><small>Con i numeri, si segnano da soli</small></span></label></div>
+    ${folders.filter((f) => f.themes.length).map((f) => `<details class="kind-folder">
+      <summary><span class="kf-ico">📁</span><b>${esc(f.name)}</b><small>${f.themes.length} ${f.themes.length === 1 ? 'tema' : 'temi'}</small><span class="kf-pick"></span></summary>
+      <div class="kinds">${f.themes.map((id) => kind(THEMES[id])).join('')}</div>
+    </details>`).join('')}
+    ${loose.length ? `<div class="kinds">${loose.map((id) => kind(THEMES[id])).join('')}</div>` : ''}`;
+}
+
 function renderCreate() {
   app.innerHTML = `
     <h1>Nuova partita</h1>
     <div class="panel">
       <label>Tipo di tombola</label>
-      <div id="kind" class="kinds">
-        <label class="kind"><input type="radio" name="kind" value="" checked><span><b>🎱 Classica</b><small>Con i numeri, si segnano da soli</small></span></label>
-        ${Object.values(THEMES).map((t) => `<label class="kind"><input type="radio" name="kind" value="${esc(t.id)}"><span><b>${esc(t.emoji)} ${esc(t.name)}</b><small>${esc(t.description)}</small></span></label>`).join('')}
-      </div>
+      <div id="kind">${kindChoicesHtml()}</div>
       <p class="muted small hidden" id="kind-note"></p>
       <label for="total" id="total-label">Quanti numeri in tutto?</label>
       <input id="total" type="number" inputmode="numeric" value="90">
@@ -452,6 +466,12 @@ function renderCreate() {
   let classicTotal = 90;
   document.querySelectorAll('#kind input').forEach((r) => { r.onchange = () => {
     const theme = kindTheme();
+    // nella cartella chiusa si legge quale tema è scelto
+    document.querySelectorAll('#kind .kind-folder').forEach((d) => {
+      const on = d.querySelector('input:checked');
+      d.classList.toggle('has-pick', !!on);
+      d.querySelector('.kf-pick').textContent = on ? `${theme.emoji} ${theme.name}` : '';
+    });
     const tot = document.getElementById('total');
     const note = document.getElementById('kind-note');
     if (theme) {

@@ -65,7 +65,7 @@ test('ogni oggetto ha la sua immagine PNG', async () => {
 });
 
 // stesso modulo (con ?v) usato da src/themes/index.js
-import { applyEdits, cleanQuestions, exportEdits, importEdits } from '../src/themes/edits.js?v=19';
+import { applyEdits, cleanQuestions, exportEdits, importEdits } from '../src/themes/edits.js?v=20';
 import { pickValid } from '../src/themes/index.js';
 
 test('domande modificate: pulizia e controlli', () => {
@@ -106,7 +106,7 @@ test('domande modificate: esporta e importa', () => {
   assert.throws(() => importEdits('non json', THEMES));
 });
 
-import { mergeForPublish, setSharedEdits, parseSharedFile } from '../src/themes/edits.js?v=19';
+import { mergeForPublish, setSharedEdits, parseSharedFile } from '../src/themes/edits.js?v=20';
 
 test('domande pubblicate: unione con la bozza e livelli', () => {
   const t = THEMES.cinema;
