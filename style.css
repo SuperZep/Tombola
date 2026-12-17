@@ -228,16 +228,20 @@ button.round { width: 40px; height: 40px; padding: 0; border-radius: 50%; font-s
 .kinds .kind:not(.classic) b { font-size: .95rem; }
 .kinds .kind:not(.classic) small { font-size: .72rem; line-height: 1.25; }
 #kind { display: grid; gap: 8px; }
-.kind-folder { background: #fff; border: 2px solid var(--line); border-radius: 14px; }
+.kind-folders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 8px; }
+.kind-folders:empty { display: none; }
+/* la cartella aperta prende tutta la riga, così i temi dentro restano su due colonne */
+.kind-folder[open] { grid-column: 1 / -1; }
+.kind-folder { min-width: 0; background: #fff; border: 2px solid var(--line); border-radius: 14px; }
 .kind-folder.has-pick { border-color: var(--red); }
-.kind-folder summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px; cursor: pointer; list-style: none; }
+.kind-folder summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 6px; align-items: center; padding: 10px; cursor: pointer; list-style: none; }
 .kind-folder summary::-webkit-details-marker { display: none; }
-.kind-folder summary::after { content: '▾'; margin-left: auto; color: var(--muted); transition: transform .15s; }
+.kind-folder summary::after { content: '▾'; grid-column: 3; grid-row: 1 / 3; color: var(--muted); transition: transform .15s; }
 .kind-folder[open] summary::after { transform: rotate(180deg); }
-.kind-folder .kf-ico { font-size: 1.2rem; }
-.kind-folder summary b { font-size: 1.05rem; }
-.kind-folder summary small { color: var(--muted); }
-.kind-folder .kf-pick { flex-basis: 100%; order: 5; font-size: .85rem; font-weight: 700; color: var(--red); }
+.kind-folder .kf-ico { grid-column: 1; grid-row: 1 / 3; font-size: 1.15rem; }
+.kind-folder summary b { grid-column: 2; font-size: .95rem; line-height: 1.2; overflow-wrap: break-word; hyphens: auto; }
+.kind-folder summary small { grid-column: 2; color: var(--muted); font-size: .8rem; }
+.kind-folder .kf-pick { grid-column: 1 / -1; margin-top: 6px; font-size: .85rem; font-weight: 700; color: var(--red); }
 .kind-folder .kf-pick:empty { display: none; }
 .kind-folder > .kinds { padding: 0 8px 8px; }
 .kind {
