@@ -1,6 +1,6 @@
 {
   "format": "tombola-folders/1",
-  "saved": "2026-12-17T19:57:58.870Z",
+  "saved": "2026-12-17T20:00:08.889Z",
   "folders": [
     {
       "id": "cmxrx33jiivet",
@@ -17,7 +17,10 @@
     {
       "id": "cmxrx3ulo2420",
       "name": "Lingue",
-      "themes": []
+      "themes": [
+        "russo",
+        "cinese"
+      ]
     },
     {
       "id": "cmxrx43nw68qo",
