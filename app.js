@@ -1,16 +1,16 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT, computeMarkWins,
-} from './src/tombola.js?v=32';
+} from './src/tombola.js?v=33';
 import {
   THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect, pickValid, itemNameHtml,
-} from './src/themes/index.js?v=32';
-import { richText, plainText, sayWord, enableSayWords } from './src/themes/say.js?v=32';
-import { loadSharedEdits } from './src/themes/edits.js?v=32';
-import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=32';
+} from './src/themes/index.js?v=33';
+import { richText, plainText, sayWord, enableSayWords } from './src/themes/say.js?v=33';
+import { loadSharedEdits } from './src/themes/edits.js?v=33';
+import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=33';
 import {
   TEAMS, RACE_LAPS, MAX_TEAM_SIZE, PENALTY_MS, teamInfo, teamIds, smallestTeam, raceStandings, playerRanking, lapComplete,
-} from './src/race.js?v=32';
+} from './src/race.js?v=33';
 import qrcode from './vendor/qrcode.mjs';
 
 // parole delle lingue straniere (temi russo e cinese) da toccare per sentirle
@@ -500,7 +500,7 @@ function kindChoicesHtml() {
 
 function renderCreate() {
   app.innerHTML = `
-    <h1>Nuova partita</h1>
+    <div class="page-head"><h1>Nuova partita</h1><button id="to-home" class="home-btn" aria-label="Torna alla home" title="Home">🏠 Home</button></div>
     <div class="panel">
       <label>Tipo di tombola</label>
       <div id="kind">${kindChoicesHtml()}</div>
@@ -532,6 +532,7 @@ function renderCreate() {
       <button id="back" class="ghost">Indietro</button>
     </div>`;
   document.getElementById('back').onclick = renderHome;
+  document.getElementById('to-home').onclick = renderHome;
   const val = (id) => Number(document.getElementById(id).value);
   const kindTheme = () => getTheme(document.querySelector('#kind input:checked')?.value);
   let classicTotal = 90;
