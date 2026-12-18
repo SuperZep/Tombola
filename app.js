@@ -1,13 +1,16 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT, computeMarkWins,
-} from './src/tombola.js?v=31';
+} from './src/tombola.js?v=32';
 import {
   THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect, pickValid, itemNameHtml,
-} from './src/themes/index.js?v=31';
-import { richText, plainText, sayWord, enableSayWords } from './src/themes/say.js?v=31';
-import { loadSharedEdits } from './src/themes/edits.js?v=31';
-import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=31';
+} from './src/themes/index.js?v=32';
+import { richText, plainText, sayWord, enableSayWords } from './src/themes/say.js?v=32';
+import { loadSharedEdits } from './src/themes/edits.js?v=32';
+import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=32';
+import {
+  TEAMS, RACE_LAPS, MAX_TEAM_SIZE, PENALTY_MS, teamInfo, teamIds, smallestTeam, raceStandings, playerRanking, lapComplete,
+} from './src/race.js?v=32';
 import qrcode from './vendor/qrcode.mjs';
 
 // parole delle lingue straniere (temi russo e cinese) da toccare per sentirle
@@ -159,6 +162,60 @@ function lastHtml(theme, last, emptyText, meaning = false) {
   if (!last) return `<div class="num empty">${emptyText}</div>`;
   if (!theme) return `<div class="num">${last}</div>`;
   return `<div class="art-last">${itemSvg(theme, last)}</div><div class="art-name">${itemNameHtml(theme, last, meaning)}</div>`;
+}
+
+// ---------- modalità a squadre: corsa dei cavalli ----------
+const MEDALS = ['🥇', '🥈', '🥉'];
+const fmtSec = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
+const lastProgress = new Map(); // dove stava ogni cavallo all'ultimo disegno, per farlo correre
+
+// race = { teams: [{ id, progress, place, size }], lap, done }; mine = squadra del giocatore
+function raceHtml(race, mine = null) {
+  const started = race.lap > 0;
+  const winner = race.done && race.teams.find((t) => t.place === 1);
+  const head = race.done
+    ? `🏁 Corsa finita! Vince <b>${esc(teamInfo(winner?.id)?.name ?? '')}</b>`
+    : started ? `Lancio <b>${race.lap}</b> di ${RACE_LAPS}` : `${RACE_LAPS} lanci · si parte alla prima estrazione`;
+  const lanes = race.teams.map((t) => {
+    const info = teamInfo(t.id);
+    const from = lastProgress.get(t.id) ?? t.progress;
+    const medal = started && race.lapsClosed && t.size ? (MEDALS[t.place - 1] ?? '') : '';
+    return `<div class="lane${t.id === mine ? ' mine' : ''}${t.size ? '' : ' empty'}" style="--c:${info.color};--a:${info.accent}">
+      <span class="lane-name"><span class="lane-ico">${info.emoji}</span><span class="lane-txt"><b>${esc(info.name)}</b><small>${t.size}/${MAX_TEAM_SIZE}${medal ? ` · ${medal}` : ''}</small></span></span>
+      <span class="track"><span class="horse" data-team="${t.id}" data-to="${t.progress}" style="--p:${from}">🏇</span><span class="finish">🏁</span></span>
+    </div>`;
+  }).join('');
+  return `<div class="race panel"><div class="race-head"><span>🏇 Corsa delle casate</span><span class="muted small">${head}</span></div><div class="lanes">${lanes}</div></div>`;
+}
+
+// dopo il disegno i cavalli corrono dalla posizione vecchia a quella nuova
+function animateHorses() {
+  const horses = app.querySelectorAll('.horse[data-to]');
+  if (!horses.length) return;
+  requestAnimationFrame(() => requestAnimationFrame(() => horses.forEach((h) => {
+    h.style.setProperty('--p', h.dataset.to);
+    lastProgress.set(h.dataset.team, Number(h.dataset.to));
+  })));
+}
+
+function rankingHtml(ranking, myId = null, limit = 0) {
+  if (!ranking?.length) return '<p class="muted small">La classifica compare dopo il primo lancio.</p>';
+  const rows = limit ? ranking.slice(0, limit) : ranking;
+  return `<ol class="ranking">${rows.map((r) => `<li class="${r.playerId === myId ? 'me' : ''}">
+    <span class="rk-pos">${MEDALS[r.place - 1] ?? `${r.place}.`}</span>
+    <span class="rk-name">${teamInfo(r.team)?.emoji ?? ''} ${esc(r.playerId === myId ? `${r.name} (tu)` : r.name)}</span>
+    <span class="rk-stat" title="Risposte giuste">✔ ${r.ok}</span>
+    <span class="rk-stat bad" title="Errori e domande senza risposta">✖ ${r.errors}</span>
+    <span class="rk-time" title="Tempo totale, penalità comprese">${fmtSec(r.ms)}</span></li>`).join('')}</ol>`;
+}
+
+function raceFinalHtml(race, myId = null) {
+  const order = [...race.teams].filter((t) => t.size).sort((a, b) => a.place - b.place);
+  return `<div class="popup-emoji">🏁</div>
+    <div class="popup-prize">Vince ${esc(teamInfo(order[0]?.id)?.name ?? '')}!</div>
+    <div class="race-podium">${order.map((t) => `<span style="--c:${teamInfo(t.id).color}">${MEDALS[t.place - 1] ?? `${t.place}°`} ${teamInfo(t.id).emoji} ${esc(teamInfo(t.id).name)}</span>`).join('')}</div>
+    <div class="muted small" style="margin:8px 0 4px">Classifica dei giocatori: più risposte giuste, poi meno tempo (${PENALTY_MS / 1000} s di penalità per ogni errore)</div>
+    ${rankingHtml(race.ranking, myId, 10)}`;
 }
 
 function newPrizes(prizes, before, after) {
@@ -448,6 +505,15 @@ function renderCreate() {
       <label>Tipo di tombola</label>
       <div id="kind">${kindChoicesHtml()}</div>
       <p class="muted small hidden" id="kind-note"></p>
+      <div id="team-box" class="team-box hidden">
+        <label class="switch"><input type="checkbox" id="teams-on"> 🏇 Modalità a squadre: corsa dei cavalli</label>
+        <div id="team-opts" class="hidden">
+          <label for="teams">Quante squadre?</label>
+          <div class="team-choice" id="teams">${[2, 3, 4, 5].map((k) => `<label class="tc"><input type="radio" name="teams" value="${k}" ${k === 4 ? 'checked' : ''}><span>${k}</span></label>`).join('')}</div>
+          <div class="team-preview" id="team-preview"></div>
+          <p class="muted small">Massimo ${MAX_TEAM_SIZE} giocatori per squadra: ognuno sceglie la sua quando entra. La corsa dura ${RACE_LAPS} lanci: a ogni estrazione <b>tutti</b> rispondono a una domanda sull'immagine estratta e il cavallo della squadra avanza tanto più quanto più è basso il tempo medio dei suoi giocatori. Ogni errore (o domanda senza risposta) aggiunge ${PENALTY_MS / 1000} secondi di penalità. Il tempo massimo di ogni lancio è quello del timer. Alla fine c'è la classifica dei giocatori.</p>
+        </div>
+      </div>
       <label for="total" id="total-label">Quanti numeri in tutto?</label>
       <input id="total" type="number" inputmode="numeric" value="90">
       <label for="rows">Righe di ogni cartella</label>
@@ -479,6 +545,7 @@ function renderCreate() {
     });
     const tot = document.getElementById('total');
     const note = document.getElementById('kind-note');
+    document.getElementById('team-box').classList.toggle('hidden', !theme);
     if (theme) {
       if (!tot.disabled) classicTotal = val('total');
       tot.value = theme.items.length; tot.disabled = true;
@@ -494,6 +561,17 @@ function renderCreate() {
     }
     hint();
   }; });
+  const teamCount = () => Number(document.querySelector('#teams input:checked')?.value || 4);
+  const paintTeams = () => {
+    document.getElementById('team-opts').classList.toggle('hidden', !document.getElementById('teams-on').checked);
+    document.getElementById('team-preview').innerHTML = teamIds(teamCount()).map((id) => {
+      const t = teamInfo(id);
+      return `<span class="team-pill" style="--c:${t.color};--a:${t.accent}">${t.emoji} ${esc(t.name)}</span>`;
+    }).join('');
+  };
+  document.getElementById('teams-on').onchange = paintTeams;
+  document.querySelectorAll('#teams input').forEach((r) => { r.onchange = paintTeams; });
+  paintTeams();
   const unchecked = new Set(); // premi tolti dal master, ricordati se cambia la cartella
   const renderPrizeChecks = (list) => {
     const box = document.getElementById('prizes');
@@ -536,6 +614,7 @@ function renderCreate() {
     M.state = { code: randomCode(5), total, rows, perCard, prizeKeys, defaultCards: def, players: [], cards: [], drawn: [], created: Date.now() };
     const theme = kindTheme();
     if (theme) Object.assign(M.state, { theme: theme.id, marks: [], tries: {} });
+    if (theme && document.getElementById('teams-on').checked) M.state.race = { teams: teamIds(teamCount()), laps: [] };
     saveMaster();
     startMaster();
   };
@@ -599,6 +678,8 @@ function handleMasterConn(conn) {
     if (msg.t === 'hello') masterHello(conn, msg);
     else if (conn.playerId && msg.t === 'ask') masterAsk(conn, msg);
     else if (conn.playerId && msg.t === 'answer') masterAnswer(conn, msg);
+    else if (conn.playerId && msg.t === 'team') masterTeam(conn, msg);
+    else if (conn.playerId && msg.t === 'ra') masterRaceAnswer(conn, msg);
   });
   const gone = () => {
     if (conn.playerId && M.conns.get(conn.playerId) === conn) {
@@ -641,6 +722,8 @@ function closeError(card, n) {
   if (i < 0) return 'Non è ancora uscito';
   if (i < (card.since ?? 0)) return 'È uscito prima che ricevessi questa cartella';
   if (st.marks.some((m) => m.cardId === card.id && m.n === n)) return 'Casella già chiusa';
+  const lap = openLap(st);
+  if (lap?.n === n && card.playerId in lap.members && !lap.ans[card.playerId]?.done) return 'Rispondi alla domanda della corsa';
   return null;
 }
 
@@ -685,6 +768,132 @@ function masterAnswer(conn, { cardId, n, choice }) {
   renderMaster();
 }
 
+// ----- modalità a squadre: corsa dei cavalli -----
+function openLap(st) {
+  const lap = st.race?.laps[st.race.laps.length - 1];
+  return lap && !lap.closed ? lap : null;
+}
+
+function masterTeam(conn, { team }) {
+  const st = M.state;
+  const p = st.players.find((x) => x.id === conn.playerId);
+  const err = setTeam(p, team);
+  if (err) { conn.send({ t: 'toast', text: err }); sendState(p.id); return; }
+  saveMaster(); broadcast(); renderMaster();
+}
+
+function setTeam(p, team) {
+  const st = M.state;
+  if (!st.race || !p) return 'Questa partita non è a squadre';
+  if (!st.race.teams.includes(team)) return 'Squadra non valida';
+  if (p.team === team) return null;
+  if (st.players.filter((x) => x.team === team).length >= MAX_TEAM_SIZE) return `${teamInfo(team).name} è al completo`;
+  p.team = team;
+  return null;
+}
+
+// Le cartelle del giocatore che hanno l'oggetto estratto e possono ancora chiuderlo.
+function raceCards(st, pid, n) {
+  return st.cards.filter((c) => c.playerId === pid && !c.exploded && cardNumbers(c.grid).includes(n)
+    && st.drawn.indexOf(n) >= (c.since ?? 0) && !st.marks.some((m) => m.cardId === c.id && m.n === n));
+}
+
+// chiude il lancio in corso; alla fine dei 20 lanci mostra il podio
+function raceCloseLap() {
+  const st = M.state;
+  const lap = openLap(st);
+  if (!lap) return;
+  lap.closed = true;
+  if (st.race.laps.length === RACE_LAPS) {
+    const race = racePublic(null);
+    celebrate({ big: true });
+    showPopup(raceFinalHtml(race));
+    const win = race.teams.find((t) => t.place === 1);
+    setTimeout(() => speak(`Corsa finita! Vince ${teamInfo(win?.id)?.name ?? ''}`), 1500);
+  }
+}
+
+// a ogni estrazione parte un nuovo lancio per tutti i giocatori che hanno una squadra
+function raceStartLap(n) {
+  const st = M.state;
+  raceCloseLap();
+  if (st.race.laps.length >= RACE_LAPS) return;
+  // chi non ha scelto la squadra va in quella con meno giocatori
+  for (const p of st.players) if (!p.team) p.team = smallestTeam(st.race.teams, st.players) ?? undefined;
+  const members = Object.fromEntries(st.players.filter((p) => p.team).map((p) => [p.id, p.team]));
+  if (!Object.keys(members).length) return;
+  const item = themeItem(themeOf(st), n);
+  const picks = Object.fromEntries(Object.keys(members).map((pid) => [pid, pickQuestion(item)]));
+  st.race.laps.push({ n, start: Date.now(), limit: T.dur * 1000, members, picks, ans: {} });
+}
+
+function masterRaceAnswer(conn, { k, choice }) {
+  const st = M.state;
+  const pid = conn.playerId;
+  const lap = st.race?.laps[k];
+  const item = themeItem(themeOf(st), lap?.n);
+  const a = lap && (lap.ans[pid] ??= { fails: 0, ok: false, done: false, ms: 0 });
+  let error = null;
+  if (!lap || lap.closed) error = 'Tempo scaduto: è già partito un altro lancio';
+  else if (!(pid in lap.members)) error = 'Non sei in gara in questo lancio';
+  else if (a.done) error = 'Hai già risposto';
+  else if (!pickValid(item, lap.picks[pid])) { lap.picks[pid] = pickQuestion(item); error = 'Domanda cambiata, riprova'; }
+  if (error) { conn.send({ t: 'rr', k, error }); sendState(pid); return; }
+  const player = st.players.find((p) => p.id === pid);
+  const ms = Date.now() - lap.start;
+  const pick = lap.picks[pid];
+  if (isCorrect(item, pick, choice)) {
+    Object.assign(a, { ok: true, done: true, ms });
+    const cards = raceCards(st, pid, lap.n);
+    for (const c of cards) st.marks.push({ cardId: c.id, n: lap.n });
+    conn.send({ t: 'rr', k, ok: true, ms, closed: cards.length });
+  } else {
+    a.fails++;
+    const q = item.questions[pick.q];
+    if (a.fails >= MAX_TRIES) {
+      Object.assign(a, { done: true, ms });
+      const cards = raceCards(st, pid, lap.n);
+      for (const c of cards) c.exploded = lap.n;
+      if (cards.length) toast(`💥 ${player?.name ?? '?'} ha fatto esplodere ${cards.length === 1 ? 'una cartella' : `${cards.length} cartelle`}!`, 4000);
+      conn.send({ t: 'rr', k, ok: false, done: true, exploded: cards.map((c) => c.id), right: q.options[q.answer] });
+    } else {
+      lap.picks[pid] = pickQuestion(item, pick.q);
+      conn.send({ t: 'rr', k, ok: false, ...raceAsk(st, lap, pid, k) });
+    }
+  }
+  if (lapComplete(lap)) raceCloseLap();
+  saveMaster();
+  announce(broadcast());
+  renderMaster();
+}
+
+// la domanda del lancio per un giocatore
+function raceAsk(st, lap, pid, k) {
+  const item = themeItem(themeOf(st), lap.n);
+  const fails = lap.ans[pid]?.fails ?? 0;
+  return {
+    k, n: lap.n, attempt: fails + 1, max: MAX_TRIES, elapsed: Date.now() - lap.start, limit: lap.limit,
+    onCard: raceCards(st, pid, lap.n).length > 0, ...questionView(item, lap.picks[pid]),
+  };
+}
+
+// lo stato della corsa che vedono tutti (pid = giocatore che lo riceve)
+function racePublic(pid) {
+  const st = M.state;
+  const r = raceStandings(st.race);
+  const lap = openLap(st);
+  const out = {
+    lap: st.race.laps.length, lapsClosed: r.laps, done: r.done,
+    teams: r.teams.map((t) => ({ id: t.id, progress: t.progress, place: t.place, size: st.players.filter((p) => p.team === t.id).length })),
+    ranking: playerRanking(st.race, st.players).map(({ playerId, name, team, ok, errors, ms, place }) => ({ playerId, name, team, ok, errors, ms, place })),
+  };
+  if (pid) {
+    out.myTeam = st.players.find((p) => p.id === pid)?.team ?? null;
+    if (lap && pid in lap.members && !lap.ans[pid]?.done) out.ask = raceAsk(st, lap, pid, st.race.laps.length - 1);
+  }
+  return out;
+}
+
 function addCards(playerId, n) {
   const st = M.state;
   let grids;
@@ -727,6 +936,7 @@ function statePayload(pid, wins) {
       fails: Object.fromEntries(Object.entries(st.tries[c.id] ?? {}).filter(([, t]) => t.fails).map(([n, t]) => [n, t.fails])),
     } : { id: c.id, grid: c.grid })),
     ...(st.theme ? { theme: st.theme } : {}),
+    ...(st.race ? { race: racePublic(pid) } : {}),
     wins,
     players: st.players.length,
   };
@@ -807,6 +1017,16 @@ function paintTimer() {
   if (d) d.textContent = `${T.dur} s`;
 }
 
+// il lancio della corsa si chiude da solo quando scade il suo tempo
+setInterval(() => {
+  const lap = M.state && openLap(M.state);
+  if (!lap || Date.now() - lap.start < lap.limit + 500) return;
+  raceCloseLap();
+  saveMaster();
+  broadcast();
+  renderMaster();
+}, 500);
+
 setInterval(() => {
   if (!T.running) return;
   if (timerLeft() > 0) { paintTimer(); return; }
@@ -823,6 +1043,7 @@ function masterDraw() {
   const n = drawNumber(st.total, st.drawn);
   if (n === null) { toast('Numeri finiti!'); return; }
   st.drawn.push(n);
+  if (st.race) raceStartLap(n);
   saveMaster();
   const theme = themeOf(st);
   // nei temi delle lingue la parola estratta si legge nella sua lingua
@@ -864,6 +1085,8 @@ function masterUndo() {
   const theme = themeOf(st);
   if (!confirm(`Annullare l'ultima estrazione (${theme ? itemName(theme, n) : n})?`)) return;
   st.drawn.pop();
+  // il lancio di quell'estrazione si cancella (le risposte date non contano più)
+  if (st.race?.laps.at(-1)?.n === n) st.race.laps.pop();
   if (theme) {
     // tolgo anche le caselle chiuse, i tentativi e le esplosioni su quell'oggetto
     st.marks = st.marks.filter((m) => m.n !== n);
@@ -952,11 +1175,13 @@ function renderMaster() {
         <li>
           <span class="dot ${M.conns.has(p.id) ? 'on' : ''}"></span>
           <span class="name">${esc(p.name)}</span>
+          ${st.race ? `<button class="team-pill${p.team ? '' : ' none'}" data-team="${p.id}" ${p.team ? `style="--c:${teamInfo(p.team).color};--a:${teamInfo(p.team).accent}"` : ''} title="Tocca per cambiare squadra">${p.team ? teamInfo(p.team).emoji : '?'}</button>` : ''}
           ${boomCount(p.id) ? `<span class="boom-count" title="Cartelle esplose">💥${boomCount(p.id)}</span>` : ''}
           ${started ? '' : `<button class="round secondary" data-minus="${p.id}" ${cardCount(p.id) ? '' : 'disabled'}>−</button>`}
           <span class="count">${cardCount(p.id)}</span>
           <button class="round secondary" data-plus="${p.id}">+</button>
         </li>`).join('')}</ul>
+       ${st.race ? `<p class="muted small">Tocca lo stemma per cambiare squadra a un giocatore.${st.players.some((p) => !p.team) ? ' Chi non ha ancora scelto va nella squadra con meno giocatori alla prossima estrazione.' : ''}</p>` : ''}
        <p class="muted small">Numero di cartelle per giocatore. ${started ? 'Le cartelle date adesso partecipano solo dai prossimi numeri.' : 'Puoi cambiarle finché non inizi a estrarre.'}</p>`
     : '<p class="muted">Ancora nessuno. Fai inquadrare il QR qui sopra.</p>';
 
@@ -977,6 +1202,12 @@ function renderMaster() {
       }).join('')}</div>
     </details>` : '';
 
+  const race = st.race ? racePublic(null) : null;
+  const rankBox = race ? `<details id="rankbox" class="panel" ${(M.showRank ?? race.done) ? 'open' : ''}>
+      <summary><b>${race.done ? '🏆 Classifica finale dei giocatori' : 'Classifica dei giocatori'}</b></summary>
+      <p class="muted small">Più risposte giuste, poi meno tempo (${PENALTY_MS / 1000} s di penalità per ogni errore o domanda senza risposta).</p>
+      ${rankingHtml(race.ranking)}</details>` : '';
+
   app.innerHTML = `
     <div class="row spread">
       <h1>Master</h1>
@@ -992,6 +1223,8 @@ function renderMaster() {
         <button class="secondary" id="share">Condividi link</button>
       </div>
     </details>
+
+    ${race ? raceHtml(race) : ''}
 
     <div class="panel">
       <div class="row spread"><h2 style="margin:0">Giocatori (${st.players.length})</h2>
@@ -1024,6 +1257,8 @@ function renderMaster() {
       </div>
     </div>
 
+    ${rankBox}
+
     <div class="panel"><h2 style="margin-top:0">Vincite</h2>${winsList(wins, prizes)}</div>
 
     ${minis}
@@ -1035,6 +1270,19 @@ function renderMaster() {
   document.getElementById('joinbox').ontoggle = (e) => { M.showJoin = e.target.open; };
   const minibox = document.getElementById('minibox');
   if (minibox) minibox.ontoggle = (e) => { M.showMinis = e.target.open; };
+  const rankbox = document.getElementById('rankbox');
+  if (rankbox) rankbox.ontoggle = (e) => { M.showRank = e.target.open; };
+  animateHorses();
+  app.querySelectorAll('.team-pill[data-team]').forEach((b) => { b.onclick = () => {
+    const p = st.players.find((x) => x.id === b.dataset.team);
+    const teams = st.race.teams;
+    // la prossima squadra con un posto libero
+    for (let i = 1; i <= teams.length; i++) {
+      const next = teams[(teams.indexOf(p.team) + i) % teams.length];
+      if (!setTeam(p, next)) { saveMaster(); broadcast(); renderMaster(); return; }
+    }
+    toast('Tutte le altre squadre sono al completo');
+  }; });
   document.getElementById('draw').onclick = masterDraw;
   document.getElementById('timer').onclick = timerTap;
   document.getElementById('timer-minus').onclick = () => timerSetDur(T.dur - 5);
@@ -1173,6 +1421,10 @@ function handlePlayerMsg(msg) {
     onQuestion(msg);
   } else if (msg.t === 'result') {
     onResult(msg);
+  } else if (msg.t === 'rr') {
+    onRaceResult(msg);
+  } else if (msg.t === 'toast') {
+    toast(String(msg.text ?? ''), 4000);
   } else if (msg.t === 'state') {
     const prev = P.state;
     P.state = msg;
@@ -1182,7 +1434,8 @@ function handlePlayerMsg(msg) {
     for (const c of msg.cards) {
       if (!c.exploded) { P.boomed.delete(c.id); continue; }
       if (P.boomed.has(c.id)) continue;
-      if (prev && P.quiz?.cardId !== c.id) newBooms.push(c.id);
+      // dopo la domanda della corsa l'esplosione parte quando si chiude il riquadro
+      if (prev && P.quiz?.cardId !== c.id && !P.quiz?.race) newBooms.push(c.id);
       else if (!prev) P.boomed.add(c.id);
     }
     if (P.quiz && msg.cards.find((c) => c.id === P.quiz.cardId)?.exploded && !P.quiz.exploding) closeQuiz();
@@ -1203,8 +1456,15 @@ function handlePlayerMsg(msg) {
       }
       if (fresh.length) celebrate({ big: fresh.some((p) => p.key === 'tombola'), mine: mineAny });
     }
+    if (msg.race) syncRaceQuiz();
     renderPlayer();
     newBooms.forEach(boom);
+    if (msg.race) {
+      if (prev?.race && !prev.race.done && msg.race.done) {
+        celebrate({ big: true, mine: msg.race.teams.find((t) => t.id === msg.race.myTeam)?.place === 1 });
+        showPopup(raceFinalHtml(msg.race, P.playerId));
+      }
+    }
   } else if (msg.t === 'ended') {
     closeQuiz();
     P.ended = true;
@@ -1255,7 +1515,9 @@ function showQuestion(q, msg, note = '') {
   q.busy = false;
   q.el.querySelector('.quiz-body').innerHTML = `
     ${note}
-    <div class="quiz-try${last ? ' last' : ''}">${last ? '⚠️ Ultimo tentativo: se sbagli la cartella esplode!' : `Tentativo ${msg.attempt} di ${msg.max}`}</div>
+    <div class="quiz-try${last ? ' last' : ''}">${last
+      ? (q.race && !msg.onCard ? `⚠️ Ultimo tentativo: se sbagli, altri ${PENALTY_MS / 1000} s di penalità` : '⚠️ Ultimo tentativo: se sbagli la cartella esplode!')
+      : `Tentativo ${msg.attempt} di ${msg.max}`}</div>
     <p class="quiz-q">${richText(msg.text)}</p>
     <div class="quiz-options">${msg.options.map((o, i) => `<button class="opt" data-i="${i}">${esc(plainText(o))}</button>`).join('')}</div>`;
   q.el.querySelectorAll('.opt').forEach((b) => { b.onclick = () => {
@@ -1264,7 +1526,7 @@ function showQuestion(q, msg, note = '') {
     q.choice = Number(b.dataset.i);
     b.classList.add('chosen');
     q.el.querySelectorAll('.opt').forEach((x) => { x.disabled = true; });
-    P.conn.send({ t: 'answer', cardId: q.cardId, n: q.n, choice: q.choice });
+    P.conn.send(q.race ? { t: 'ra', k: q.k, choice: q.choice } : { t: 'answer', cardId: q.cardId, n: q.n, choice: q.choice });
   }; });
 }
 
@@ -1299,6 +1561,74 @@ function onResult(msg) {
     setTimeout(() => {
       if (P.quiz !== q) return;
       showQuestion(q, msg, '<div class="quiz-verdict bad">❌ Sbagliato! Hai un secondo tentativo con un\'altra domanda</div>');
+    }, 900);
+  }
+}
+
+// ----- domanda della corsa: arriva da sola a ogni estrazione -----
+function openRaceQuiz(ask) {
+  const theme = getTheme(P.state?.theme);
+  closeQuiz();
+  const el = document.createElement('div');
+  el.className = 'popup-back quiz-back';
+  el.innerHTML = `<div class="popup quiz race-quiz" role="dialog" aria-modal="true">
+    <div class="race-quiz-head"><span>🏇 Lancio ${ask.k + 1} di ${RACE_LAPS}</span><span class="race-clock"></span></div>
+    <div class="quiz-item">${itemSvg(theme, ask.n)}<b>${itemNameHtml(theme, ask.n)}</b></div>
+    <div class="quiz-body"></div>
+    <button class="ghost" id="quiz-close">Rispondo dopo</button></div>`;
+  document.body.appendChild(el);
+  el.querySelector('#quiz-close').onclick = () => { P.raceLater = ask.k; closeQuiz(); renderPlayer(); };
+  P.quiz = { race: true, k: ask.k, n: ask.n, el, busy: false, t0: Date.now() - (ask.elapsed ?? 0), limit: ask.limit };
+  showQuestion(P.quiz, ask);
+  tickRaceClock();
+}
+
+function syncRaceQuiz() {
+  const ask = P.state?.race?.ask;
+  const q = P.quiz;
+  if (!ask) { if (q?.race && !q.feedback) closeQuiz(); return; }
+  if (q?.race && q.k === ask.k) return;
+  if (P.raceLater === ask.k) return;
+  openRaceQuiz(ask);
+}
+
+function tickRaceClock() {
+  const q = P.quiz;
+  const el = q?.race && q.el.querySelector('.race-clock');
+  if (!el || q.feedback) return;
+  const left = Math.max(0, Math.ceil((q.limit - (Date.now() - q.t0)) / 1000));
+  el.textContent = `⏱ ${left} s`;
+  el.classList.toggle('late', left <= 5);
+}
+setInterval(tickRaceClock, 250);
+
+function onRaceResult(msg) {
+  const q = P.quiz;
+  if (!q?.race || q.k !== msg.k) return;
+  if (msg.error) { closeQuiz(); toast(msg.error); return; }
+  const chosen = q.el.querySelector(`.opt[data-i="${q.choice}"]`);
+  const body = q.el.querySelector('.quiz-body');
+  if (msg.ok) {
+    q.feedback = true;
+    chosen?.classList.add('right');
+    body.insertAdjacentHTML('afterbegin', `<div class="quiz-verdict ok">✅ Giusto! in ${fmtSec(msg.ms)}${msg.closed ? `<small>${msg.closed === 1 ? 'Casella chiusa' : `${msg.closed} caselle chiuse`}</small>` : ''}</div>`);
+    playDing(); vibrate(60);
+    setTimeout(() => { if (P.quiz === q) closeQuiz(); }, 1300);
+  } else if (msg.done) {
+    q.feedback = true;
+    chosen?.classList.add('wrong');
+    const booms = msg.exploded ?? [];
+    body.insertAdjacentHTML('afterbegin',
+      `<div class="quiz-verdict bad">❌ Sbagliato di nuovo!<small>La risposta giusta era: <b>${esc(plainText(msg.right))}</b></small></div>`);
+    vibrate([80, 60, 80]);
+    setTimeout(() => { if (P.quiz === q) closeQuiz(); booms.forEach(boom); }, 2000);
+  } else {
+    chosen?.classList.add('wrong');
+    vibrate([80, 60, 80]);
+    q.busy = true;
+    setTimeout(() => {
+      if (P.quiz !== q) return;
+      showQuestion(q, msg, `<div class="quiz-verdict bad">❌ Sbagliato! +${PENALTY_MS / 1000} s di penalità. Secondo tentativo con un'altra domanda</div>`);
     }, 900);
   }
 }
@@ -1365,7 +1695,20 @@ function renderPlayer() {
 
   const myWins = s.prizes.filter((p) => s.wins[p.key]?.winners.some((w) => w.playerId === P.playerId));
 
+  const race = s.race;
+  const ask = race?.ask;
+  const raceBox = race ? `${raceHtml(race, race.myTeam)}
+    ${!race.myTeam && !race.done ? `<div class="panel team-pick"><b>Scegli la tua squadra</b>
+      <div class="team-pick-list">${race.teams.map((t) => {
+        const info = teamInfo(t.id);
+        return `<button class="team-btn" data-pick="${t.id}" style="--c:${info.color};--a:${info.accent}" ${t.size >= MAX_TEAM_SIZE ? 'disabled' : ''}>${info.emoji} ${esc(info.name)}<small>${t.size}/${MAX_TEAM_SIZE}</small></button>`;
+      }).join('')}</div>
+      <p class="muted small">Se non scegli, alla prossima estrazione entri nella squadra con meno giocatori.</p></div>` : ''}
+    ${race.myTeam && !race.done && !race.lap ? `<div class="theme-hint">Sei in <b>${teamInfo(race.myTeam).emoji} ${esc(teamInfo(race.myTeam).name)}</b>. A ogni estrazione arriva una domanda: rispondi giusto e in fretta per far correre il tuo cavallo!</div>` : ''}
+    ${ask && !P.quiz?.race ? `<button class="big race-now" id="race-now">🏇 Rispondi alla domanda del lancio ${ask.k + 1}</button>` : ''}` : '';
+
   app.innerHTML = `${head}
+    ${raceBox}
     <div class="last">
       ${lastHtml(theme, last, 'in attesa')}
       <div class="muted small" style="margin-top:6px">${s.drawn.length} / ${s.total} estratti${next ? ` · si gioca per <b>${esc(next.label)}</b>` : ' · partita finita'}</div>
@@ -1376,19 +1719,33 @@ function renderPlayer() {
       ? `💥 ${s.cards.length === 1 ? 'La tua cartella è esplosa' : 'Le tue cartelle sono esplose'}: puoi seguire la partita, ma non puoi più vincere.`
       : openCells
       ? `👆 Hai ${openCells === 1 ? 'una casella' : `${openCells} caselle`} da chiudere: tocca${openCells === 1 ? 'la' : 'le'} e rispondi alla domanda`
+      : race ? 'A ogni estrazione la domanda arriva da sola: se l\'immagine è nella tua cartella, la risposta giusta la chiude. Due errori e la cartella esplode 💥'
       : 'Quando esce un\'immagine della tua cartella, toccala e rispondi alla domanda. Due errori e la cartella esplode 💥'}</div>` : ''}
     ${s.cards.length
       ? s.cards.map((c, i) => (theme
         ? themeCardHtml(c, theme, { drawn: s.drawn, last, label: `Cartella ${i + 1}`, tag: cardTags[c.id], play: true, anim: P.boomAnim.has(c.id) })
         : cardHtml(c, drawnSet, last, `Cartella ${i + 1}`, cardTags[c.id]))).join('')
       : '<div class="panel center"><p>Sei dentro! Aspetta che il master ti dia le cartelle.</p></div>'}
+    ${race?.ranking?.length ? `<details class="panel" id="p-rank" ${(P.showRank ?? race.done) ? 'open' : ''}><summary><b>${race.done ? '🏆 Classifica finale' : 'Classifica dei giocatori'}</b></summary>${rankingHtml(race.ranking, P.playerId)}</details>` : ''}
     <div class="panel"><h2 style="margin-top:0">Vincite</h2>${winsList(s.wins, s.prizes, P.playerId)}</div>
     <p class="center"><button id="leave" class="ghost">Esci dalla partita</button></p>`;
   document.getElementById('leave').onclick = playerLeave;
+  if (race) {
+    animateHorses();
+    app.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => {
+      if (!P.conn?.open) { toast('Non sei collegato al master'); return; }
+      P.conn.send({ t: 'team', team: b.dataset.pick });
+    }; });
+    const now = document.getElementById('race-now');
+    if (now) now.onclick = () => { P.raceLater = null; openRaceQuiz(ask); renderPlayer(); };
+    const pr = document.getElementById('p-rank');
+    if (pr) pr.ontoggle = (e) => { P.showRank = e.target.open; };
+  }
   if (theme) {
     app.querySelectorAll('.theme-card .art-cell').forEach((el) => { el.onclick = () => {
       const n = Number(el.dataset.n);
-      if (el.classList.contains('open')) askQuestion(el.dataset.card, n);
+      if (ask?.n === n && el.classList.contains('open')) { P.raceLater = null; openRaceQuiz(ask); renderPlayer(); }
+      else if (el.classList.contains('open')) askQuestion(el.dataset.card, n);
       else if (el.classList.contains('closed')) toast(`${itemName(theme, n)}: casella già chiusa ✓`);
       else if (el.closest('.exploded')) toast('Questa cartella è esplosa 💥');
       else if (el.classList.contains('late')) toast('È uscita prima che ricevessi questa cartella');

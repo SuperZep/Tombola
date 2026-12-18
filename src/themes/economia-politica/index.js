@@ -5,7 +5,7 @@
 // Disegni originali in SVG.
 // Ogni domanda ha la risposta giusta come prima opzione (le risposte vengono
 // mescolate quando la domanda arriva al giocatore).
-import { C, times, text, rows } from '../draw.js?v=31';
+import { C, times, text, rows } from '../draw.js?v=32';
 
 const { K, D, M, G, L, W, Y, P, R, B, B2, V, SKY, LEAF, DLEAF, BROWN, ORANGE, PINK, PAPER, SAND, SEA } = C;
 const Q = (q, ...options) => ({ q, options, answer: 0 });
