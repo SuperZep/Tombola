@@ -1,7 +1,7 @@
 // Tema "Musica": strumenti, teoria e oggetti della musica. Disegni originali in SVG.
 // Ogni domanda ha la risposta giusta come prima opzione (le risposte vengono
 // mescolate quando la domanda arriva al giocatore).
-import { C, times, text } from '../draw.js?v=33';
+import { C, times, text } from '../draw.js?v=34';
 
 const { K, D, M, G, L, W, Y, R, B, B2, LEAF, BROWN, ORANGE, PAPER } = C;
 const WOOD = '#b5743a';

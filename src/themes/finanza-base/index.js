@@ -2,7 +2,7 @@
 // Disegni originali in SVG, senza loghi di banche o circuiti di pagamento.
 // Ogni domanda ha la risposta giusta come prima opzione (le risposte vengono
 // mescolate quando la domanda arriva al giocatore).
-import { C, times, text, star } from '../draw.js?v=33';
+import { C, times, text, star } from '../draw.js?v=34';
 
 const { K, D, M, G, L, W, Y, P, R, B, B2, SKY, LEAF, DLEAF, BROWN, ORANGE, PINK, PAPER } = C;
 const GOLD = '#e0b040';
