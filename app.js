@@ -1,16 +1,19 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT, computeMarkWins,
-} from './src/tombola.js?v=33';
+} from './src/tombola.js?v=34';
 import {
   THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect, pickValid, itemNameHtml,
-} from './src/themes/index.js?v=33';
-import { richText, plainText, sayWord, enableSayWords } from './src/themes/say.js?v=33';
-import { loadSharedEdits } from './src/themes/edits.js?v=33';
-import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=33';
+} from './src/themes/index.js?v=34';
+import { richText, plainText, sayWord, enableSayWords } from './src/themes/say.js?v=34';
+import { loadSharedEdits } from './src/themes/edits.js?v=34';
+import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=34';
 import {
   TEAMS, RACE_LAPS, MAX_TEAM_SIZE, PENALTY_MS, teamInfo, teamIds, smallestTeam, raceStandings, playerRanking, lapComplete,
-} from './src/race.js?v=33';
+} from './src/race.js?v=34';
+import {
+  DEFAULT_HEARTS, MAX_HEARTS, maxHearts, heartsLeft, shieldsOf, awardShield, wrongAnswer, undoHearts, heartsText,
+} from './src/hearts.js?v=34';
 import qrcode from './vendor/qrcode.mjs';
 
 // parole delle lingue straniere (temi russo e cinese) da toccare per sentirle
@@ -111,7 +114,7 @@ function cardHtml(card, drawnSet, last, label, tag) {
 }
 
 // Miniatura di una cartella per il master: proprietario, caselle segnate, esplosa, premi vinti.
-function miniCardHtml(card, { name, idx, theme, drawnSet, closed, won, last }) {
+function miniCardHtml(card, { name, idx, theme, drawnSet, closed, won, last, hearts = null, maxH = 0 }) {
   const cells = card.grid.flat().map((n) => {
     if (n === null) return '<span class="e"></span>';
     const hit = theme ? closed.has(n) : drawnSet.has(n);
@@ -125,6 +128,7 @@ function miniCardHtml(card, { name, idx, theme, drawnSet, closed, won, last }) {
   const badges = [card.exploded ? '<b class="mb boom">💥 Esplosa</b>' : '', ...won.map((l) => `<b class="mb win">🏆 ${esc(l)}</b>`)].join('');
   return `<div class="mini${card.exploded ? ' exploded' : ''}${won.length ? ' winner' : ''}">
     <div class="mh"><span class="who">${esc(name)}${idx ? ` <small>#${idx}</small>` : ''}</span><span class="cnt">${got}/${size}</span></div>
+    ${hearts != null && !card.exploded ? `<div class="mlife" title="Cuori rimasti: ${hearts} su ${maxH}">${heartsText(hearts, maxH)}</div>` : ''}
     <div class="mg${theme ? ' art' : ''}">${cells}</div>${badges ? `<div class="mbs">${badges}</div>` : ''}</div>`;
 }
 
@@ -133,7 +137,7 @@ const itemName = (theme, n) => themeItem(theme, n)?.name ?? String(n);
 
 // Cartella con le immagini. card: { id, grid, closed?, fails?, exploded?, since? }
 // opts: { drawn, last, label, tag, play } — play = il giocatore può toccare le caselle
-function themeCardHtml(card, theme, { drawn = [], last = null, label = '', tag = '', play = false, anim = false } = {}) {
+function themeCardHtml(card, theme, { drawn = [], last = null, label = '', tag = '', play = false, anim = false, maxHearts: maxH = 0 } = {}) {
   const at = new Map(drawn.map((n, i) => [n, i]));
   const closed = new Set(card.closed ?? []);
   const fails = card.fails ?? {};
@@ -151,8 +155,10 @@ function themeCardHtml(card, theme, { drawn = [], last = null, label = '', tag =
   }).join('');
   const size = cardNumbers(card.grid).length;
   const status = card.exploded ? '<span class="tag boom-tag">💥 Esplosa</span>' : tag ? `<span class="tag">${esc(tag)}</span>` : '';
+  const life = maxH && !card.exploded && card.hearts != null
+    ? `<div class="card-life${card.hearts <= 1 ? ' low' : ''}" title="Cuori rimasti: ${card.hearts} su ${maxH}">${heartsText(card.hearts, maxH)}</div>` : '';
   return `<div class="card theme-card${card.exploded ? ' exploded' : ''}${anim ? ' boom-anim' : ''}" data-id="${esc(card.id ?? '')}">
-    <div class="head"><span>${esc(label)}</span>${status}<span>${closed.size}/${size}</span></div>
+    <div class="head"><span>${esc(label)}</span>${status}<span>${closed.size}/${size}</span></div>${life}
     <div class="grid">${cells}</div>
     ${card.exploded ? '<div class="boom-stamp">💥 Cartella esplosa<small>non può più vincere</small></div>' : ''}</div>`;
 }
@@ -505,6 +511,18 @@ function renderCreate() {
       <label>Tipo di tombola</label>
       <div id="kind">${kindChoicesHtml()}</div>
       <p class="muted small hidden" id="kind-note"></p>
+      <div id="hearts-box" class="team-box hidden">
+        <label for="hearts">❤️ Cuori di ogni cartella</label>
+        <div class="hearts-set">
+          <button type="button" class="round secondary" id="hearts-minus" aria-label="Un cuore in meno">−</button>
+          <input id="hearts" type="number" inputmode="numeric" min="1" max="${MAX_HEARTS}" value="${DEFAULT_HEARTS}">
+          <button type="button" class="round secondary" id="hearts-plus" aria-label="Un cuore in più">+</button>
+          <span class="hearts-show" id="hearts-show"></span>
+        </div>
+        <p class="muted small">Ogni risposta sbagliata toglie un cuore alla cartella: quando finiscono la cartella esplode 💥 ed è fuori dal gioco.</p>
+        <label class="switch"><input type="checkbox" id="shield-on" checked> 🛡 Scudo al più veloce</label>
+        <p class="muted small">A ogni estrazione il primo giocatore che risponde giusto vince uno scudo: il suo prossimo errore non gli costa cuori. Gli scudi si accumulano.</p>
+      </div>
       <div id="team-box" class="team-box hidden">
         <label class="switch"><input type="checkbox" id="teams-on"> 🏇 Modalità a squadre: corsa dei cavalli</label>
         <div id="team-opts" class="hidden">
@@ -547,12 +565,13 @@ function renderCreate() {
     const tot = document.getElementById('total');
     const note = document.getElementById('kind-note');
     document.getElementById('team-box').classList.toggle('hidden', !theme);
+    document.getElementById('hearts-box').classList.toggle('hidden', !theme);
     if (theme) {
       if (!tot.disabled) classicTotal = val('total');
       tot.value = theme.items.length; tot.disabled = true;
       document.getElementById('total-label').textContent = 'Immagini diverse in tutto (fisse per il tema)';
       document.getElementById('per-label').textContent = 'Caselle in ogni cartella';
-      note.textContent = `${theme.items.length} immagini al posto dei numeri. Per chiudere una casella estratta il giocatore risponde a una domanda: se sbaglia ha un secondo tentativo, se sbaglia ancora la cartella esplode 💥 ed è fuori dal gioco.`;
+      note.textContent = `${theme.items.length} immagini al posto dei numeri. Per chiudere una casella estratta il giocatore risponde a una domanda: se sbaglia perde un cuore e può riprovare con un'altra domanda.`;
       note.classList.remove('hidden');
     } else {
       tot.disabled = false; tot.value = classicTotal;
@@ -562,6 +581,13 @@ function renderCreate() {
     }
     hint();
   }; });
+  const heartsVal = () => Math.max(1, Math.min(MAX_HEARTS, Math.floor(val('hearts') || DEFAULT_HEARTS)));
+  const paintHearts = () => { document.getElementById('hearts-show').textContent = heartsText(heartsVal(), heartsVal()); };
+  const stepHearts = (d) => { document.getElementById('hearts').value = Math.max(1, Math.min(MAX_HEARTS, heartsVal() + d)); paintHearts(); };
+  document.getElementById('hearts').oninput = paintHearts;
+  document.getElementById('hearts-minus').onclick = () => stepHearts(-1);
+  document.getElementById('hearts-plus').onclick = () => stepHearts(1);
+  paintHearts();
   const teamCount = () => Number(document.querySelector('#teams input:checked')?.value || 4);
   const paintTeams = () => {
     document.getElementById('team-opts').classList.toggle('hidden', !document.getElementById('teams-on').checked);
@@ -614,7 +640,10 @@ function renderCreate() {
     if (!prizeKeys.length) { toast('Scegli almeno un premio'); return; }
     M.state = { code: randomCode(5), total, rows, perCard, prizeKeys, defaultCards: def, players: [], cards: [], drawn: [], created: Date.now() };
     const theme = kindTheme();
-    if (theme) Object.assign(M.state, { theme: theme.id, marks: [], tries: {} });
+    if (theme) {
+      Object.assign(M.state, { theme: theme.id, marks: [], tries: {}, hearts: heartsVal(), shield: document.getElementById('shield-on').checked });
+      if (M.state.shield) M.state.shields = { got: [], used: [] };
+    }
     if (theme && document.getElementById('teams-on').checked) M.state.race = { teams: teamIds(teamCount()), laps: [] };
     saveMaster();
     startMaster();
@@ -736,7 +765,21 @@ function masterAsk(conn, { cardId, n }) {
   const item = themeItem(themeOf(st), n);
   const t = ((st.tries[cardId] ??= {})[n] ??= { fails: 0, pick: null });
   if (!pickValid(item, t.pick)) { t.pick = pickQuestion(item); saveMaster(); }
-  conn.send({ t: 'question', cardId, n, attempt: t.fails + 1, max: MAX_TRIES, ...questionView(item, t.pick) });
+  conn.send({ t: 'question', cardId, n, ...heartsInfo(st, card), ...questionView(item, t.pick) });
+}
+
+// cuori della cartella (o delle cartelle) e scudi del giocatore, per il riquadro della domanda
+function heartsInfo(st, card) {
+  const cards = Array.isArray(card) ? card : [card];
+  return {
+    hearts: cards.length ? Math.min(...cards.map((c) => heartsLeft(st, c))) : null,
+    maxHearts: maxHearts(st),
+    shields: shieldsOf(st, cards[0]?.playerId),
+  };
+}
+
+function shieldToast(st, pid, won) {
+  if (won) toast(`🛡 ${st.players.find((p) => p.id === pid)?.name ?? '?'} è stato il più veloce: vince uno scudo`, 3500);
 }
 
 function masterAnswer(conn, { cardId, n, choice }) {
@@ -750,18 +793,20 @@ function masterAnswer(conn, { cardId, n, choice }) {
   if (isCorrect(item, t.pick, choice)) {
     st.marks.push({ cardId, n });
     delete st.tries[cardId][n];
-    conn.send({ t: 'result', cardId, n, ok: true });
+    const shieldWon = awardShield(st, conn.playerId, n);
+    shieldToast(st, conn.playerId, shieldWon);
+    conn.send({ t: 'result', cardId, n, ok: true, shieldWon, shields: shieldsOf(st, conn.playerId) });
   } else {
     t.fails++;
     const q = item.questions[t.pick.q];
-    if (t.fails >= MAX_TRIES) {
-      card.exploded = n;
+    const hit = wrongAnswer(st, conn.playerId, n, [card]);
+    if (hit.exploded.length) {
       delete st.tries[cardId][n];
       conn.send({ t: 'result', cardId, n, ok: false, exploded: true, right: q.options[q.answer] });
       toast(`💥 ${player?.name ?? '?'} ha fatto esplodere una cartella!`, 4000);
     } else {
       t.pick = pickQuestion(item, t.pick.q);
-      conn.send({ t: 'result', cardId, n, ok: false, attempt: t.fails + 1, max: MAX_TRIES, ...questionView(item, t.pick) });
+      conn.send({ t: 'result', cardId, n, ok: false, shieldUsed: hit.shield, ...heartsInfo(st, card), ...questionView(item, t.pick) });
     }
   }
   saveMaster();
@@ -847,19 +892,21 @@ function masterRaceAnswer(conn, { k, choice }) {
     Object.assign(a, { ok: true, done: true, ms });
     const cards = raceCards(st, pid, lap.n);
     for (const c of cards) st.marks.push({ cardId: c.id, n: lap.n });
-    conn.send({ t: 'rr', k, ok: true, ms, closed: cards.length });
+    const shieldWon = awardShield(st, pid, lap.n);
+    shieldToast(st, pid, shieldWon);
+    conn.send({ t: 'rr', k, ok: true, ms, closed: cards.length, shieldWon, shields: shieldsOf(st, pid) });
   } else {
     a.fails++;
     const q = item.questions[pick.q];
+    // ogni errore toglie un cuore a tutte le cartelle che hanno l'oggetto (o consuma lo scudo)
+    const hit = wrongAnswer(st, pid, lap.n, raceCards(st, pid, lap.n));
+    if (hit.exploded.length) toast(`💥 ${player?.name ?? '?'} ha fatto esplodere ${hit.exploded.length === 1 ? 'una cartella' : `${hit.exploded.length} cartelle`}!`, 4000);
     if (a.fails >= MAX_TRIES) {
       Object.assign(a, { done: true, ms });
-      const cards = raceCards(st, pid, lap.n);
-      for (const c of cards) c.exploded = lap.n;
-      if (cards.length) toast(`💥 ${player?.name ?? '?'} ha fatto esplodere ${cards.length === 1 ? 'una cartella' : `${cards.length} cartelle`}!`, 4000);
-      conn.send({ t: 'rr', k, ok: false, done: true, exploded: cards.map((c) => c.id), right: q.options[q.answer] });
+      conn.send({ t: 'rr', k, ok: false, done: true, shieldUsed: hit.shield, exploded: hit.exploded, right: q.options[q.answer] });
     } else {
       lap.picks[pid] = pickQuestion(item, pick.q);
-      conn.send({ t: 'rr', k, ok: false, ...raceAsk(st, lap, pid, k) });
+      conn.send({ t: 'rr', k, ok: false, shieldUsed: hit.shield, exploded: hit.exploded, ...raceAsk(st, lap, pid, k) });
     }
   }
   if (lapComplete(lap)) raceCloseLap();
@@ -872,9 +919,10 @@ function masterRaceAnswer(conn, { k, choice }) {
 function raceAsk(st, lap, pid, k) {
   const item = themeItem(themeOf(st), lap.n);
   const fails = lap.ans[pid]?.fails ?? 0;
+  const cards = raceCards(st, pid, lap.n);
   return {
     k, n: lap.n, attempt: fails + 1, max: MAX_TRIES, elapsed: Date.now() - lap.start, limit: lap.limit,
-    onCard: raceCards(st, pid, lap.n).length > 0, ...questionView(item, lap.picks[pid]),
+    onCard: cards.length > 0, ...(cards.length ? heartsInfo(st, cards) : { shields: shieldsOf(st, pid) }), ...questionView(item, lap.picks[pid]),
   };
 }
 
@@ -932,11 +980,11 @@ function statePayload(pid, wins) {
     prizes: publicPrizes(masterPrizes()),
     drawn: st.drawn,
     cards: st.cards.filter((c) => c.playerId === pid).map((c) => (st.theme ? {
-      id: c.id, grid: c.grid, since: c.since ?? 0, exploded: !!c.exploded,
+      id: c.id, grid: c.grid, since: c.since ?? 0, exploded: !!c.exploded, hearts: heartsLeft(st, c),
       closed: st.marks.filter((m) => m.cardId === c.id).map((m) => m.n),
       fails: Object.fromEntries(Object.entries(st.tries[c.id] ?? {}).filter(([, t]) => t.fails).map(([n, t]) => [n, t.fails])),
     } : { id: c.id, grid: c.grid })),
-    ...(st.theme ? { theme: st.theme } : {}),
+    ...(st.theme ? { theme: st.theme, maxHearts: maxHearts(st), shield: !!st.shield, shields: shieldsOf(st, pid) } : {}),
     ...(st.race ? { race: racePublic(pid) } : {}),
     wins,
     players: st.players.length,
@@ -1091,10 +1139,8 @@ function masterUndo() {
   if (theme) {
     // tolgo anche le caselle chiuse, i tentativi e le esplosioni su quell'oggetto
     st.marks = st.marks.filter((m) => m.n !== n);
-    for (const c of st.cards) {
-      if (st.tries[c.id]) delete st.tries[c.id][n];
-      if (c.exploded === n) delete c.exploded;
-    }
+    for (const c of st.cards) if (st.tries[c.id]) delete st.tries[c.id][n];
+    undoHearts(st, n);
   }
   // le cartelle date dopo quell'estrazione restano valide da adesso
   for (const c of st.cards) if ((c.since ?? 0) > st.drawn.length) c.since = st.drawn.length;
@@ -1177,6 +1223,7 @@ function renderMaster() {
           <span class="dot ${M.conns.has(p.id) ? 'on' : ''}"></span>
           <span class="name">${esc(p.name)}</span>
           ${st.race ? `<button class="team-pill${p.team ? '' : ' none'}" data-team="${p.id}" ${p.team ? `style="--c:${teamInfo(p.team).color};--a:${teamInfo(p.team).accent}"` : ''} title="Tocca per cambiare squadra">${p.team ? teamInfo(p.team).emoji : '?'}</button>` : ''}
+          ${theme && shieldsOf(st, p.id) ? `<span class="shield-count" title="Scudi">🛡${shieldsOf(st, p.id)}</span>` : ''}
           ${boomCount(p.id) ? `<span class="boom-count" title="Cartelle esplose">💥${boomCount(p.id)}</span>` : ''}
           ${started ? '' : `<button class="round secondary" data-minus="${p.id}" ${cardCount(p.id) ? '' : 'disabled'}>−</button>`}
           <span class="count">${cardCount(p.id)}</span>
@@ -1199,7 +1246,8 @@ function renderMaster() {
       <summary><b>Cartelle in gioco (${st.cards.length})</b>${st.cards.some((c) => c.exploded) ? ` · 💥 ${st.cards.filter((c) => c.exploded).length}` : ''}</summary>
       <div class="minis">${st.players.flatMap((p) => {
         const own = st.cards.filter((c) => c.playerId === p.id);
-        return own.map((c, i) => miniCardHtml(c, { name: p.name, idx: own.length > 1 ? i + 1 : 0, theme, drawnSet, closed: marksBy[c.id] ?? new Set(), won: wonBy[c.id] ?? [], last }));
+        return own.map((c, i) => miniCardHtml(c, { name: p.name, idx: own.length > 1 ? i + 1 : 0, theme, drawnSet, closed: marksBy[c.id] ?? new Set(), won: wonBy[c.id] ?? [], last,
+          ...(theme ? { hearts: heartsLeft(st, c), maxH: maxHearts(st) } : {}) }));
       }).join('')}</div>
     </details>` : '';
 
@@ -1230,7 +1278,7 @@ function renderMaster() {
     <div class="panel">
       <div class="row spread"><h2 style="margin:0">Giocatori (${st.players.length})</h2>
         <span class="muted small">${st.cards.length} cartelle</span></div>
-      <p class="muted small" style="margin:4px 0 0">${theme ? `Tombola ${esc(theme.emoji)} ${esc(theme.name)} · cartelle da ${layoutOf(st).perCard} caselle` : `${st.total} numeri · cartelle da ${layoutOf(st).perCard} numeri`} su ${layoutOf(st).rows} ${layoutOf(st).rows === 1 ? 'riga' : 'righe'}</p>
+      <p class="muted small" style="margin:4px 0 0">${theme ? `Tombola ${esc(theme.emoji)} ${esc(theme.name)} · cartelle da ${layoutOf(st).perCard} caselle` : `${st.total} numeri · cartelle da ${layoutOf(st).perCard} numeri`} su ${layoutOf(st).rows} ${layoutOf(st).rows === 1 ? 'riga' : 'righe'}${theme ? ` · ${maxHearts(st)} ❤️ per cartella${st.shield ? ' · 🛡 al più veloce' : ''}` : ''}</p>
       ${players}
     </div>
 
@@ -1502,8 +1550,10 @@ function askQuestion(cardId, n) {
 }
 
 function closeQuiz() {
+  const pending = P.quiz?.pendingBooms ?? [];
   P.quiz?.el.remove();
   P.quiz = null;
+  pending.forEach((id) => setTimeout(() => boom(id), 50));
 }
 
 function quizFor(msg) {
@@ -1511,14 +1561,27 @@ function quizFor(msg) {
   return q && q.cardId === msg.cardId && q.n === msg.n ? q : null;
 }
 
+// riga sopra la domanda: cuori rimasti, scudi e cosa succede se si sbaglia
+function quizStatusHtml(q, msg) {
+  const hasHearts = msg.hearts != null;
+  const risky = hasHearts && msg.hearts <= 1 && !msg.shields; // se sbaglia esplode
+  const lastTry = q.race && msg.attempt >= msg.max;
+  let text;
+  if (risky) text = '⚠️ Ultimo cuore: se sbagli la cartella esplode!';
+  else if (hasHearts && msg.shields) text = '🛡 Se sbagli ti protegge lo scudo';
+  else if (hasHearts) text = 'Se sbagli perdi un cuore';
+  else text = `Se sbagli, ${PENALTY_MS / 1000} s di penalità`;
+  if (q.race) text = `${lastTry ? 'Ultimo tentativo' : `Tentativo ${msg.attempt} di ${msg.max}`} · ${text}`;
+  const counters = [hasHearts ? `<span class="quiz-hearts">${heartsText(msg.hearts, msg.maxHearts)}</span>` : '',
+    msg.shields ? `<span class="quiz-shields">🛡×${msg.shields}</span>` : ''].join('');
+  return `${counters ? `<div class="quiz-life">${counters}</div>` : ''}<div class="quiz-try${risky || (lastTry && !hasHearts) ? ' last' : ''}">${text}</div>`;
+}
+
 function showQuestion(q, msg, note = '') {
-  const last = msg.attempt >= msg.max;
   q.busy = false;
   q.el.querySelector('.quiz-body').innerHTML = `
     ${note}
-    <div class="quiz-try${last ? ' last' : ''}">${last
-      ? (q.race && !msg.onCard ? `⚠️ Ultimo tentativo: se sbagli, altri ${PENALTY_MS / 1000} s di penalità` : '⚠️ Ultimo tentativo: se sbagli la cartella esplode!')
-      : `Tentativo ${msg.attempt} di ${msg.max}`}</div>
+    ${quizStatusHtml(q, msg)}
     <p class="quiz-q">${richText(msg.text)}</p>
     <div class="quiz-options">${msg.options.map((o, i) => `<button class="opt" data-i="${i}">${esc(plainText(o))}</button>`).join('')}</div>`;
   q.el.querySelectorAll('.opt').forEach((b) => { b.onclick = () => {
@@ -1545,14 +1608,14 @@ function onResult(msg) {
   const chosen = q.el.querySelector(`.opt[data-i="${q.choice}"]`);
   if (msg.ok) {
     chosen?.classList.add('right');
-    q.el.querySelector('.quiz-body').insertAdjacentHTML('afterbegin', '<div class="quiz-verdict ok">✅ Giusto! Casella chiusa</div>');
+    q.el.querySelector('.quiz-body').insertAdjacentHTML('afterbegin', `<div class="quiz-verdict ok">✅ Giusto! Casella chiusa${shieldWonHtml(msg)}</div>`);
     playDing(); vibrate(60);
-    setTimeout(() => { if (P.quiz === q) closeQuiz(); }, 1100);
+    setTimeout(() => { if (P.quiz === q) closeQuiz(); }, msg.shieldWon ? 2200 : 1100);
   } else if (msg.exploded) {
     q.exploding = true;
     chosen?.classList.add('wrong');
     q.el.querySelector('.quiz-body').insertAdjacentHTML('afterbegin',
-      `<div class="quiz-verdict bad">❌ Sbagliato di nuovo!<small>La risposta giusta era: <b>${esc(plainText(msg.right))}</b></small></div>`);
+      `<div class="quiz-verdict bad">❌ Sbagliato! Hai finito i cuori<small>La risposta giusta era: <b>${esc(plainText(msg.right))}</b></small></div>`);
     vibrate([80, 60, 80]);
     setTimeout(() => { if (P.quiz === q) closeQuiz(); boom(msg.cardId); }, 2000);
   } else {
@@ -1561,7 +1624,9 @@ function onResult(msg) {
     q.busy = true;
     setTimeout(() => {
       if (P.quiz !== q) return;
-      showQuestion(q, msg, '<div class="quiz-verdict bad">❌ Sbagliato! Hai un secondo tentativo con un\'altra domanda</div>');
+      showQuestion(q, msg, `<div class="quiz-verdict ${msg.shieldUsed ? 'shield' : 'bad'}">${msg.shieldUsed
+        ? '🛡 Sbagliato, ma lo scudo ti ha protetto!<small>Nessun cuore perso. Riprova con un\'altra domanda</small>'
+        : `❌ Sbagliato! Hai perso un cuore<small>Riprova con un'altra domanda</small>`}</div>`);
     }, 900);
   }
 }
@@ -1579,7 +1644,7 @@ function openRaceQuiz(ask) {
     <button class="ghost" id="quiz-close">Rispondo dopo</button></div>`;
   document.body.appendChild(el);
   el.querySelector('#quiz-close').onclick = () => { P.raceLater = ask.k; closeQuiz(); renderPlayer(); };
-  P.quiz = { race: true, k: ask.k, n: ask.n, el, busy: false, t0: Date.now() - (ask.elapsed ?? 0), limit: ask.limit };
+  P.quiz = { race: true, k: ask.k, n: ask.n, el, busy: false, t0: Date.now() - (ask.elapsed ?? 0), limit: ask.limit, onCard: ask.onCard };
   showQuestion(P.quiz, ask);
   tickRaceClock();
 }
@@ -1612,26 +1677,33 @@ function onRaceResult(msg) {
   if (msg.ok) {
     q.feedback = true;
     chosen?.classList.add('right');
-    body.insertAdjacentHTML('afterbegin', `<div class="quiz-verdict ok">✅ Giusto! in ${fmtSec(msg.ms)}${msg.closed ? `<small>${msg.closed === 1 ? 'Casella chiusa' : `${msg.closed} caselle chiuse`}</small>` : ''}</div>`);
+    body.insertAdjacentHTML('afterbegin', `<div class="quiz-verdict ok">✅ Giusto! in ${fmtSec(msg.ms)}${msg.closed ? `<small>${msg.closed === 1 ? 'Casella chiusa' : `${msg.closed} caselle chiuse`}</small>` : ''}${shieldWonHtml(msg)}</div>`);
     playDing(); vibrate(60);
-    setTimeout(() => { if (P.quiz === q) closeQuiz(); }, 1300);
-  } else if (msg.done) {
-    q.feedback = true;
-    chosen?.classList.add('wrong');
-    const booms = msg.exploded ?? [];
-    body.insertAdjacentHTML('afterbegin',
-      `<div class="quiz-verdict bad">❌ Sbagliato di nuovo!<small>La risposta giusta era: <b>${esc(plainText(msg.right))}</b></small></div>`);
-    vibrate([80, 60, 80]);
-    setTimeout(() => { if (P.quiz === q) closeQuiz(); booms.forEach(boom); }, 2000);
+    setTimeout(() => { if (P.quiz === q) closeQuiz(); }, msg.shieldWon ? 2200 : 1300);
   } else {
     chosen?.classList.add('wrong');
     vibrate([80, 60, 80]);
-    q.busy = true;
-    setTimeout(() => {
-      if (P.quiz !== q) return;
-      showQuestion(q, msg, `<div class="quiz-verdict bad">❌ Sbagliato! +${PENALTY_MS / 1000} s di penalità. Secondo tentativo con un'altra domanda</div>`);
-    }, 900);
+    (q.pendingBooms ??= []).push(...(msg.exploded ?? []));
+    const cardNote = msg.shieldUsed ? '<small>🛡 Lo scudo ha protetto la cartella: nessun cuore perso</small>'
+      : msg.exploded?.length ? `<small>💥 ${msg.exploded.length === 1 ? 'La cartella è esplosa' : `${msg.exploded.length} cartelle esplose`}</small>`
+      : msg.onCard || q.onCard ? '<small>La cartella ha perso un cuore</small>' : '';
+    if (msg.done) {
+      q.feedback = true;
+      body.insertAdjacentHTML('afterbegin',
+        `<div class="quiz-verdict bad">❌ Sbagliato di nuovo!${cardNote}<small>La risposta giusta era: <b>${esc(plainText(msg.right))}</b></small></div>`);
+      setTimeout(() => { if (P.quiz === q) closeQuiz(); }, 2200);
+    } else {
+      q.busy = true;
+      setTimeout(() => {
+        if (P.quiz !== q) return;
+        showQuestion(q, msg, `<div class="quiz-verdict bad">❌ Sbagliato! +${PENALTY_MS / 1000} s di penalità${cardNote}<small>Secondo tentativo con un'altra domanda</small></div>`);
+      }, 900);
+    }
   }
+}
+
+function shieldWonHtml(msg) {
+  return msg.shieldWon ? `<small class="shield-won">🛡 Sei stato il più veloce: hai vinto uno scudo!${msg.shields > 1 ? ` Ora ne hai ${msg.shields}` : ''}</small>` : '';
 }
 
 function boom(cardId) {
@@ -1720,11 +1792,12 @@ function renderPlayer() {
       ? `💥 ${s.cards.length === 1 ? 'La tua cartella è esplosa' : 'Le tue cartelle sono esplose'}: puoi seguire la partita, ma non puoi più vincere.`
       : openCells
       ? `👆 Hai ${openCells === 1 ? 'una casella' : `${openCells} caselle`} da chiudere: tocca${openCells === 1 ? 'la' : 'le'} e rispondi alla domanda`
-      : race ? 'A ogni estrazione la domanda arriva da sola: se l\'immagine è nella tua cartella, la risposta giusta la chiude. Due errori e la cartella esplode 💥'
-      : 'Quando esce un\'immagine della tua cartella, toccala e rispondi alla domanda. Due errori e la cartella esplode 💥'}</div>` : ''}
+      : race ? `A ogni estrazione la domanda arriva da sola: se l'immagine è nella tua cartella, la risposta giusta la chiude. ${rulesText(s)}`
+      : `Quando esce un'immagine della tua cartella, toccala e rispondi alla domanda. ${rulesText(s)}`}</div>` : ''}
+    ${theme && s.shields > 0 && !s.cards.every((c) => c.exploded) ? `<div class="shield-banner">🛡 Hai ${s.shields === 1 ? 'uno scudo' : `${s.shields} scudi`}: ${s.shields === 1 ? 'il prossimo errore non ti costa' : 'i prossimi errori non ti costano'} cuori</div>` : ''}
     ${s.cards.length
       ? s.cards.map((c, i) => (theme
-        ? themeCardHtml(c, theme, { drawn: s.drawn, last, label: `Cartella ${i + 1}`, tag: cardTags[c.id], play: true, anim: P.boomAnim.has(c.id) })
+        ? themeCardHtml(c, theme, { drawn: s.drawn, last, label: `Cartella ${i + 1}`, tag: cardTags[c.id], play: true, anim: P.boomAnim.has(c.id), maxHearts: s.maxHearts })
         : cardHtml(c, drawnSet, last, `Cartella ${i + 1}`, cardTags[c.id]))).join('')
       : '<div class="panel center"><p>Sei dentro! Aspetta che il master ti dia le cartelle.</p></div>'}
     ${race?.ranking?.length ? `<details class="panel" id="p-rank" ${(P.showRank ?? race.done) ? 'open' : ''}><summary><b>${race.done ? '🏆 Classifica finale' : 'Classifica dei giocatori'}</b></summary>${rankingHtml(race.ranking, P.playerId)}</details>` : ''}
@@ -1753,6 +1826,11 @@ function renderPlayer() {
       else toast(`${itemName(theme, n)}: non è ancora uscita`);
     }; });
   }
+}
+
+function rulesText(s) {
+  const h = s.maxHearts ?? 2;
+  return `Ogni cartella ha ${h} ${h === 1 ? 'cuore' : 'cuori'} ❤️: ogni errore ne toglie uno, senza cuori esplode 💥.${s.shield ? ' Il più veloce a rispondere giusto a ogni estrazione vince uno scudo 🛡.' : ''}`;
 }
 
 function playerLeave() {

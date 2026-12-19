@@ -547,3 +547,20 @@ button.team-pill.none { background: #efe3d2; color: var(--muted); border-style: 
 .popup .ranking { text-align: left; max-height: 40vh; overflow: auto; }
 .race-podium { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 .race-podium span { background: var(--c); color: #fff; font-weight: 800; padding: 6px 12px; border-radius: 999px; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+
+/* ----- cuori e scudi (tombola tematica) ----- */
+.hearts-set { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.hearts-set input { width: 64px; text-align: center; margin: 0; }
+.hearts-set .round { width: 36px; height: 36px; font-size: 1.2rem; flex: none; }
+.hearts-show { font-size: 1.05rem; letter-spacing: 1px; }
+#hearts-box .switch { margin-top: 10px; }
+.card-life { text-align: center; font-size: 1rem; letter-spacing: 2px; margin: -2px 0 6px; }
+.card-life.low { animation: heart-beat 1s ease-in-out infinite; }
+@keyframes heart-beat { 50% { transform: scale(1.12); } }
+.mini .mlife { font-size: .7rem; letter-spacing: 1px; margin: -2px 0 3px; }
+.shield-count { font-weight: 700; font-size: .9rem; }
+.shield-banner { background: #e6f0ff; border: 2px solid #6f9be8; color: #1d3f7a; border-radius: 12px; padding: 8px 12px; font-weight: 700; font-size: .9rem; text-align: center; margin: 8px 0; }
+.quiz-life { display: flex; justify-content: center; gap: 12px; font-size: 1.15rem; letter-spacing: 2px; margin-bottom: 6px; }
+.quiz-shields { color: #1d3f7a; font-weight: 800; letter-spacing: 0; }
+.quiz-verdict.shield { background: #e6f0ff; color: #1d3f7a; }
+.quiz-verdict .shield-won { color: #1d3f7a; font-weight: 700; }
