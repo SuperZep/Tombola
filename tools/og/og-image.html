@@ -1,0 +1,43 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0}
+body{width:1200px;height:630px;overflow:hidden;font-family:Inter,sans-serif;color:#fff;position:relative;
+background:
+ radial-gradient(circle at 15% 20%, rgba(255,255,255,.12) 0 2px, transparent 3px) 0 0 / 46px 46px,
+ radial-gradient(circle at 70% 60%, rgba(242,193,78,.2) 0 2px, transparent 3px) 0 0 / 64px 64px,
+ radial-gradient(110% 100% at 50% 0%, #d8372c 0%, #a51f18 55%, #6e130f 100%);}
+body::after{content:"";position:absolute;left:0;right:0;bottom:0;height:18px;
+ background:repeating-linear-gradient(90deg,#f2c14e 0 30px,#fff 30px 60px,#2e7d32 60px 90px,#fff 90px 120px)}
+.center{position:absolute;inset:0 0 18px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.kicker{letter-spacing:.2em;font-size:23px;text-transform:uppercase;color:#f2c14e;font-weight:800}
+h1{font-family:"Bitstream Charter",Georgia,serif;font-style:italic;font-weight:700;font-size:190px;line-height:1;color:#f2c14e;
+ text-shadow:0 7px 0 #6e130f,0 16px 40px rgba(0,0,0,.4);margin:6px 0 4px}
+.sub{font-size:33px;font-weight:500;opacity:.96}
+.balls{display:flex;gap:22px;margin-top:34px}
+.ball{width:104px;height:104px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:46px;color:#2b2118;
+ background:radial-gradient(circle at 32% 28%,#fff 0 18%,#fbe9c6 40%,#e2b75a 100%);
+ box-shadow:inset -8px -12px 18px rgba(0,0,0,.18),0 12px 22px rgba(0,0,0,.35)}
+.b1{background:radial-gradient(circle at 32% 28%,#fff 0 18%,#ffd2cc 40%,#e86a5c 100%)}
+.b2{background:radial-gradient(circle at 32% 28%,#fff 0 18%,#d7f0d8 40%,#5fae63 100%)}
+.b3{background:radial-gradient(circle at 32% 28%,#fff 0 18%,#d6e4ff 40%,#6c8fe0 100%)}
+.b4{background:radial-gradient(circle at 32% 28%,#fff 0 18%,#f6dcff 40%,#b672d6 100%)}
+.ball:nth-child(odd){transform:translateY(-8px)}
+.card{position:absolute;background:#fffdf8;border-radius:14px;padding:10px;display:grid;grid-template-columns:repeat(5,40px);gap:5px;
+ box-shadow:0 14px 30px rgba(0,0,0,.35);opacity:.9}
+.card span{height:40px;border-radius:6px;background:#f3e7d3;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:19px;color:#2b2118}
+.card span.e{background:#e9dcc6}
+.card span.x{background:#b3261e;color:#fff}
+.c1{left:-95px;top:150px;transform:rotate(-14deg)}
+.c2{right:-95px;bottom:110px;transform:rotate(12deg)}
+</style></head><body>
+<div class="card c1"><span>3</span><span class="e"></span><span class="x">27</span><span>48</span><span class="e"></span>
+<span class="e"></span><span class="x">15</span><span>36</span><span class="e"></span><span>71</span>
+<span>8</span><span>19</span><span class="e"></span><span class="x">54</span><span class="e"></span></div>
+<div class="card c2"><span class="e"></span><span>12</span><span class="x">33</span><span class="e"></span><span>80</span>
+<span>5</span><span class="e"></span><span>41</span><span class="x">66</span><span class="e"></span>
+<span class="x">9</span><span>24</span><span class="e"></span><span>58</span><span>87</span></div>
+<div class="center">
+ <p class="kicker">✦ Ogni occasione è buona per una tombola ✦</p>
+ <h1>Tombola</h1>
+ <p class="sub">Le cartelle sul telefono, i numeri in tempo reale</p>
+ <div class="balls"><span class="ball">30</span><span class="ball b1">76</span><span class="ball b2">59</span><span class="ball b3">4</span><span class="ball b4">89</span></div>
+</div></body></html>
