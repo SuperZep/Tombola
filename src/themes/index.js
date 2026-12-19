@@ -7,29 +7,29 @@
 // l'oggetto in posizione i della lista è il "numero" i + 1.
 // Servono almeno 9 × righe oggetti e, per ognuno, almeno una domanda
 // (meglio due: il secondo tentativo usa una domanda diversa).
-import informatica from './informatica/index.js?v=33';
-import geografia from './geografia/index.js?v=33';
-import economia from './economia/index.js?v=33';
-import musica from './musica/index.js?v=33';
-import cinema from './cinema/index.js?v=33';
-import sport from './sport/index.js?v=33';
-import finanzaBase from './finanza-base/index.js?v=33';
-import finanzaEsperti from './finanza-esperti/index.js?v=33';
-import internet from './internet/index.js?v=33';
-import htmlCss from './html-css/index.js?v=33';
-import cppBase from './cpp-base/index.js?v=33';
-import cppEsperti from './cpp-esperti/index.js?v=33';
-import php from './php/index.js?v=33';
-import russo from './russo/index.js?v=33';
-import cinese from './cinese/index.js?v=33';
-import diritto from './diritto/index.js?v=33';
-import economiaPolitica from './economia-politica/index.js?v=33';
-import storia from './storia/index.js?v=33';
-import filosofia from './filosofia/index.js?v=33';
-import corpoUmano from './corpo-umano/index.js?v=33';
-import excel from './excel/index.js?v=33';
-import { sayHtml } from './say.js?v=33';
-import { readEditsRaw, parseEdits, applyEdits, getSharedEdits, sharedEditsVersion } from './edits.js?v=33';
+import informatica from './informatica/index.js?v=34';
+import geografia from './geografia/index.js?v=34';
+import economia from './economia/index.js?v=34';
+import musica from './musica/index.js?v=34';
+import cinema from './cinema/index.js?v=34';
+import sport from './sport/index.js?v=34';
+import finanzaBase from './finanza-base/index.js?v=34';
+import finanzaEsperti from './finanza-esperti/index.js?v=34';
+import internet from './internet/index.js?v=34';
+import htmlCss from './html-css/index.js?v=34';
+import cppBase from './cpp-base/index.js?v=34';
+import cppEsperti from './cpp-esperti/index.js?v=34';
+import php from './php/index.js?v=34';
+import russo from './russo/index.js?v=34';
+import cinese from './cinese/index.js?v=34';
+import diritto from './diritto/index.js?v=34';
+import economiaPolitica from './economia-politica/index.js?v=34';
+import storia from './storia/index.js?v=34';
+import filosofia from './filosofia/index.js?v=34';
+import corpoUmano from './corpo-umano/index.js?v=34';
+import excel from './excel/index.js?v=34';
+import { sayHtml } from './say.js?v=34';
+import { readEditsRaw, parseEdits, applyEdits, getSharedEdits, sharedEditsVersion } from './edits.js?v=34';
 
 export const THEMES = Object.freeze(Object.fromEntries([informatica, geografia, economia, musica, cinema, sport, finanzaBase, finanzaEsperti, internet, htmlCss, cppBase, cppEsperti, php, russo, cinese, diritto, economiaPolitica, storia, filosofia, corpoUmano, excel].map((t) => [t.id, t])));
 
@@ -58,7 +58,7 @@ const attr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').rep
 export function itemSvg(theme, n, cls = '') {
   const it = themeItem(theme, n);
   if (!it) return '';
-  if (theme.images) return `<img class="art ${cls}" src="${theme.images}/${String(n).padStart(2, '0')}.png?v=33" alt="${attr(it.name)}" draggable="false">`;
+  if (theme.images) return `<img class="art ${cls}" src="${theme.images}/${String(n).padStart(2, '0')}.png?v=34" alt="${attr(it.name)}" draggable="false">`;
   return `<svg class="art ${cls}" viewBox="0 0 64 64" role="img" aria-label="${attr(it.name)}">${it.art}</svg>`;
 }
 
