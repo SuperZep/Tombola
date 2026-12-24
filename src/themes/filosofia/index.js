@@ -4,7 +4,7 @@
 // Disegni originali in SVG: un oggetto-simbolo per ogni filosofo.
 // Ogni domanda ha la risposta giusta come prima opzione (le risposte vengono
 // mescolate quando la domanda arriva al giocatore).
-import { C, times, text, star, rows, sun } from '../draw.js?v=34';
+import { C, times, text, star, rows, sun } from '../draw.js?v=35';
 
 const { K, D, M, G, L, W, Y, P, R, B, V, SKY, LEAF, DLEAF, BROWN, ORANGE, PINK, PAPER, SAND, ROCK, SEA } = C;
 const Q = (q, ...options) => ({ q, options, answer: 0 });

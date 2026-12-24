@@ -1,19 +1,19 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT, computeMarkWins,
-} from './src/tombola.js?v=34';
+} from './src/tombola.js?v=35';
 import {
   THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect, pickValid, itemNameHtml,
-} from './src/themes/index.js?v=34';
-import { richText, plainText, sayWord, enableSayWords } from './src/themes/say.js?v=34';
-import { loadSharedEdits } from './src/themes/edits.js?v=34';
-import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=34';
+} from './src/themes/index.js?v=35';
+import { richText, plainText, sayWord, enableSayWords, pronHtml } from './src/themes/say.js?v=35';
+import { loadSharedEdits } from './src/themes/edits.js?v=35';
+import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=35';
 import {
   TEAMS, RACE_LAPS, MAX_TEAM_SIZE, PENALTY_MS, teamInfo, teamIds, smallestTeam, raceStandings, playerRanking, lapComplete,
-} from './src/race.js?v=34';
+} from './src/race.js?v=35';
 import {
   DEFAULT_HEARTS, MAX_HEARTS, maxHearts, heartsLeft, shieldsOf, awardShield, wrongAnswer, undoHearts, heartsText,
-} from './src/hearts.js?v=34';
+} from './src/hearts.js?v=35';
 import qrcode from './vendor/qrcode.mjs';
 
 // parole delle lingue straniere (temi russo e cinese) da toccare per sentirle
@@ -1099,6 +1099,9 @@ function masterDraw() {
   if (theme?.lang) {
     if (M.voice) sayWord(itemName(theme, n), theme.lang);
     announce(broadcast());
+  } else if (theme?.speech) {
+    // tema di pronuncia: dire la parola inglese svelerebbe la risposta, si legge il significato
+    announce(broadcast(), themeItem(theme, n).it);
   } else announce(broadcast(), theme ? itemName(theme, n) : String(n));
   renderMaster();
   if (document.getElementById('draw')?.disabled) timerStop(); else timerStart();
@@ -1579,6 +1582,9 @@ function quizStatusHtml(q, msg) {
 
 function showQuestion(q, msg, note = '') {
   q.busy = false;
+  q.text = msg.text;
+  q.options = msg.options;
+  q.el.querySelector('.quiz').classList.toggle('pron', !!getTheme(P.state?.theme)?.speech);
   q.el.querySelector('.quiz-body').innerHTML = `
     ${note}
     ${quizStatusHtml(q, msg)}
@@ -1594,6 +1600,9 @@ function showQuestion(q, msg, note = '') {
   }; });
 }
 
+// nei temi di pronuncia, dopo la risposta: parola da ascoltare e trascrizione giusta
+const pronAfter = (q, right) => pronHtml(getTheme(P.state?.theme), q.text, right);
+
 function onQuestion(msg) {
   const q = quizFor(msg);
   if (!q) return;
@@ -1608,16 +1617,18 @@ function onResult(msg) {
   const chosen = q.el.querySelector(`.opt[data-i="${q.choice}"]`);
   if (msg.ok) {
     chosen?.classList.add('right');
-    q.el.querySelector('.quiz-body').insertAdjacentHTML('afterbegin', `<div class="quiz-verdict ok">✅ Giusto! Casella chiusa${shieldWonHtml(msg)}</div>`);
+    const pron = pronAfter(q, q.options[q.choice]);
+    q.el.querySelector('.quiz-body').insertAdjacentHTML('afterbegin', `<div class="quiz-verdict ok">✅ Giusto! Casella chiusa${pron}${shieldWonHtml(msg)}</div>`);
     playDing(); vibrate(60);
-    setTimeout(() => { if (P.quiz === q) closeQuiz(); }, msg.shieldWon ? 2200 : 1100);
+    setTimeout(() => { if (P.quiz === q) closeQuiz(); }, pron ? 3500 : msg.shieldWon ? 2200 : 1100);
   } else if (msg.exploded) {
     q.exploding = true;
+    const pron = pronAfter(q, msg.right);
     chosen?.classList.add('wrong');
     q.el.querySelector('.quiz-body').insertAdjacentHTML('afterbegin',
-      `<div class="quiz-verdict bad">❌ Sbagliato! Hai finito i cuori<small>La risposta giusta era: <b>${esc(plainText(msg.right))}</b></small></div>`);
+      `<div class="quiz-verdict bad">❌ Sbagliato! Hai finito i cuori${pron ? `<small>La pronuncia giusta era:</small>${pron}` : `<small>La risposta giusta era: <b>${esc(plainText(msg.right))}</b></small>`}</div>`);
     vibrate([80, 60, 80]);
-    setTimeout(() => { if (P.quiz === q) closeQuiz(); boom(msg.cardId); }, 2000);
+    setTimeout(() => { if (P.quiz === q) closeQuiz(); boom(msg.cardId); }, pron ? 3500 : 2000);
   } else {
     chosen?.classList.add('wrong');
     vibrate([80, 60, 80]);
@@ -1677,9 +1688,10 @@ function onRaceResult(msg) {
   if (msg.ok) {
     q.feedback = true;
     chosen?.classList.add('right');
-    body.insertAdjacentHTML('afterbegin', `<div class="quiz-verdict ok">✅ Giusto! in ${fmtSec(msg.ms)}${msg.closed ? `<small>${msg.closed === 1 ? 'Casella chiusa' : `${msg.closed} caselle chiuse`}</small>` : ''}${shieldWonHtml(msg)}</div>`);
+    const pron = pronAfter(q, q.options[q.choice]);
+    body.insertAdjacentHTML('afterbegin', `<div class="quiz-verdict ok">✅ Giusto! in ${fmtSec(msg.ms)}${msg.closed ? `<small>${msg.closed === 1 ? 'Casella chiusa' : `${msg.closed} caselle chiuse`}</small>` : ''}${pron}${shieldWonHtml(msg)}</div>`);
     playDing(); vibrate(60);
-    setTimeout(() => { if (P.quiz === q) closeQuiz(); }, msg.shieldWon ? 2200 : 1300);
+    setTimeout(() => { if (P.quiz === q) closeQuiz(); }, pron ? 3500 : msg.shieldWon ? 2200 : 1300);
   } else {
     chosen?.classList.add('wrong');
     vibrate([80, 60, 80]);
@@ -1689,9 +1701,10 @@ function onRaceResult(msg) {
       : msg.onCard || q.onCard ? '<small>La cartella ha perso un cuore</small>' : '';
     if (msg.done) {
       q.feedback = true;
+      const pron = pronAfter(q, msg.right);
       body.insertAdjacentHTML('afterbegin',
-        `<div class="quiz-verdict bad">❌ Sbagliato di nuovo!${cardNote}<small>La risposta giusta era: <b>${esc(plainText(msg.right))}</b></small></div>`);
-      setTimeout(() => { if (P.quiz === q) closeQuiz(); }, 2200);
+        `<div class="quiz-verdict bad">❌ Sbagliato di nuovo!${cardNote}${pron ? `<small>La pronuncia giusta era:</small>${pron}` : `<small>La risposta giusta era: <b>${esc(plainText(msg.right))}</b></small>`}</div>`);
+      setTimeout(() => { if (P.quiz === q) closeQuiz(); }, pron ? 3500 : 2200);
     } else {
       q.busy = true;
       setTimeout(() => {

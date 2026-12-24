@@ -65,7 +65,7 @@ test('ogni oggetto ha la sua immagine PNG', async () => {
 });
 
 // stesso modulo (con ?v) usato da src/themes/index.js
-import { applyEdits, cleanQuestions, exportEdits, importEdits } from '../src/themes/edits.js?v=34';
+import { applyEdits, cleanQuestions, exportEdits, importEdits } from '../src/themes/edits.js?v=35';
 import { pickValid } from '../src/themes/index.js';
 
 test('domande modificate: pulizia e controlli', () => {
@@ -106,7 +106,7 @@ test('domande modificate: esporta e importa', () => {
   assert.throws(() => importEdits('non json', THEMES));
 });
 
-import { mergeForPublish, setSharedEdits, parseSharedFile } from '../src/themes/edits.js?v=34';
+import { mergeForPublish, setSharedEdits, parseSharedFile } from '../src/themes/edits.js?v=35';
 
 test('domande pubblicate: unione con la bozza e livelli', () => {
   const t = THEMES.cinema;
@@ -128,7 +128,7 @@ test('domande pubblicate: unione con la bozza e livelli', () => {
   assert.deepEqual(getTheme('cinema').items[0].questions, t.items[0].questions);
 });
 
-import { richText, plainText } from '../src/themes/say.js?v=34';
+import { richText, plainText } from '../src/themes/say.js?v=35';
 
 test('temi delle lingue: russo e cinese con 36 parole e due domande', () => {
   for (const id of ['russo', 'cinese']) {
@@ -160,4 +160,28 @@ test('parole cinesi cliccabili nel testo delle domande', () => {
   assert.ok(html.includes('&lt;b&gt;?'));
   assert.equal(plainText('Cosa vuol dire {我|wǒ}{爱|ài}?'), 'Cosa vuol dire 我爱?');
   assert.equal(richText('nessuna parola'), 'nessuna parola');
+});
+
+import { pronHtml } from '../src/themes/say.js?v=35';
+
+test('tema pronuncia inglese: tre trascrizioni per parola, ascolto solo dopo la risposta', () => {
+  const t = getTheme('inglese-pronuncia');
+  assert.equal(t.items.length, 36);
+  assert.equal(t.speech, 'en-GB');
+  assert.equal(t.lang, undefined); // con lang la parola si sentirebbe prima di rispondere
+  const words = new Set();
+  for (const it of t.items) {
+    assert.ok(it.it, `${it.name}: manca il significato`);
+    assert.equal(it.label.replaceAll('\u00AD', ''), it.name);
+    assert.equal(it.questions.length, 2, it.name);
+    for (const q of it.questions) {
+      const word = q.q.match(/«([^»]+)»/)?.[1];
+      assert.ok(word && !words.has(word), q.q);
+      words.add(word);
+      assert.equal(q.options.length, 3, q.q);
+      for (const o of q.options) assert.match(o, /^\/[ˈˌa-zæɑɒɔəɛɜɡɪŋʃʊʌʒθð ː]+\/$/, o);
+      assert.match(pronHtml(t, q.q, q.options[0]), new RegExp(`data-say="${word}" data-lang="en-GB"`));
+    }
+  }
+  assert.equal(pronHtml(getTheme('russo'), 'Cosa vuol dire «друг»?', 'Amico'), '');
 });
