@@ -368,6 +368,8 @@ body.quake main { animation: quake .6s linear; }
 .quiz .ghost { width: 100%; margin-top: 8px; }
 .quiz-verdict { font-weight: 800; font-size: 1.1rem; padding: 10px 12px; border-radius: 12px; margin-bottom: 10px; }
 .quiz-verdict small { display: block; font-weight: 500; font-size: .9rem; margin-top: 4px; }
+.quiz-verdict .pron-say { font-size: 1.1rem; color: var(--ink); }
+.quiz.pron .opt { font-size: 1.35rem; font-family: "Noto Sans", "Segoe UI", "Lucida Sans Unicode", system-ui, sans-serif; letter-spacing: .03em; }
 .quiz-verdict.ok { background: #e3f3e4; color: var(--ok); }
 .quiz-verdict.bad { background: #ffe1dc; color: var(--red-dark); }
 @keyframes nope { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }

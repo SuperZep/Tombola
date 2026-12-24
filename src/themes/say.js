@@ -26,13 +26,22 @@ export function richText(s) {
 // testo semplice, senza il pinyin (per i titoli, i messaggi e le ricerche)
 export const plainText = (s) => String(s).replace(WORD, '$1');
 
+// Temi di pronuncia (`speech` nel tema): la parola della domanda, tra «virgolette»,
+// da ascoltare dopo aver risposto, con la trascrizione giusta accanto.
+export function pronHtml(theme, question, right) {
+  const word = theme?.speech && String(question ?? '').match(/«([^»]+)»/)?.[1];
+  return word ? `<small class="pron-say">🔊 ${sayHtml(word, '', theme.speech)} <b>${esc(right)}</b></small>` : '';
+}
+
 // pronuncia una parola con la voce del telefono, nella lingua giusta
 export function sayWord(word, lang) {
   if (!('speechSynthesis' in globalThis)) return;
   const u = new SpeechSynthesisUtterance(word);
   u.lang = lang;
   u.rate = 0.75;
-  const v = speechSynthesis.getVoices().find((x) => x.lang?.replace('_', '-').toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()));
+  // meglio una voce con lo stesso accento (en-GB), altrimenti una della stessa lingua
+  const voice = (l) => speechSynthesis.getVoices().find((x) => x.lang?.replace('_', '-').toLowerCase().startsWith(l.toLowerCase()));
+  const v = voice(lang) ?? voice(lang.slice(0, 2));
   if (v) u.voice = v;
   speechSynthesis.cancel();
   speechSynthesis.speak(u);
