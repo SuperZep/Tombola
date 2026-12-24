@@ -1,19 +1,19 @@
 import {
   generateCard, generateCards, drawNumber, computeWins, nextPrize, cardNumbers,
   prizesFor, validateConfig, limits, DEFAULT_LAYOUT, computeMarkWins,
-} from './src/tombola.js?v=35';
+} from './src/tombola.js?v=36';
 import {
   THEMES, MAX_TRIES, getTheme, themeItem, itemSvg, itemLabel, pickQuestion, questionView, isCorrect, pickValid, itemNameHtml,
-} from './src/themes/index.js?v=35';
-import { richText, plainText, sayWord, enableSayWords, pronHtml } from './src/themes/say.js?v=35';
-import { loadSharedEdits } from './src/themes/edits.js?v=35';
-import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=35';
+} from './src/themes/index.js?v=36';
+import { richText, plainText, sayWord, enableSayWords, pronHtml } from './src/themes/say.js?v=36';
+import { loadSharedEdits } from './src/themes/edits.js?v=36';
+import { loadSharedFolders, currentFolders, groupThemes } from './src/themes/folders.js?v=36';
 import {
   TEAMS, RACE_LAPS, MAX_TEAM_SIZE, PENALTY_MS, teamInfo, teamIds, smallestTeam, raceStandings, playerRanking, lapComplete,
-} from './src/race.js?v=35';
+} from './src/race.js?v=36';
 import {
   DEFAULT_HEARTS, MAX_HEARTS, maxHearts, heartsLeft, shieldsOf, awardShield, wrongAnswer, undoHearts, heartsText,
-} from './src/hearts.js?v=35';
+} from './src/hearts.js?v=36';
 import qrcode from './vendor/qrcode.mjs';
 
 // parole delle lingue straniere (temi russo e cinese) da toccare per sentirle
