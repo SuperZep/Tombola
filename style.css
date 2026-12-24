@@ -273,7 +273,7 @@ svg.art, img.art { width: 100%; height: 100%; display: block; object-fit: contai
 .card .grid span.art-cell.closed em { color: var(--ok); }
 .card .grid span.art-cell.late { opacity: .45; }
 .card .grid span.art-cell.open {
-  background: #fff6dc; border: 2px solid var(--gold); box-shadow: 0 0 0 2px rgba(242, 193, 78, .45);
+  padding: 1px 0 0; background: #fff6dc; border: 2px solid var(--gold); box-shadow: 0 0 0 2px rgba(242, 193, 78, .45);
   animation: glow 1.1s ease-in-out infinite;
 }
 .card .grid span.art-cell.open.warn { border-color: #f08a24; background: #ffe9d6; }

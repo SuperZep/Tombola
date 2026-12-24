@@ -4,18 +4,18 @@
 // data/domande.json e data/cartelle.json del sito, che ogni telefono legge
 // all'avvio (vedi src/themes/edits.js e src/themes/folders.js).
 // Qui si creano anche le cartelle dei temi e ci si trascinano dentro i temi.
-import { THEMES, getTheme, itemSvg } from './src/themes/index.js?v=35';
-import { richText, enableSayWords } from './src/themes/say.js?v=35';
+import { THEMES, getTheme, itemSvg } from './src/themes/index.js?v=36';
+import { richText, enableSayWords } from './src/themes/say.js?v=36';
 
 enableSayWords();
 import {
   readEdits, writeEdits, cleanQuestions, exportEdits, importEdits, applyEdits,
   loadSharedEdits, getSharedEdits, setSharedEdits, parseSharedFile, mergeForPublish, SHARED_FILE,
-} from './src/themes/edits.js?v=35';
+} from './src/themes/edits.js?v=36';
 import {
   loadSharedFolders, getSharedFolders, setSharedFolders, exportFolders,
   readFoldersDraft, writeFoldersDraft, currentFolders, groupThemes, cleanFolders, sameFolders, newFolderId, FOLDERS_FILE,
-} from './src/themes/folders.js?v=35';
+} from './src/themes/folders.js?v=36';
 
 const app = document.getElementById('app');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

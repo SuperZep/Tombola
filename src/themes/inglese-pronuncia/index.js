@@ -8,8 +8,8 @@
 // master, all'estrazione, legge il significato in italiano (`it`). La parola da ascoltare
 // è quella tra «virgolette» nella domanda.
 // Ogni domanda ha la risposta giusta come prima opzione (vengono mescolate nel gioco).
-import { C, times } from '../draw.js?v=35';
-import { A } from '../lingue-art.js?v=35';
+import { C, times } from '../draw.js?v=36';
+import { A } from '../lingue-art.js?v=36';
 
 const { K, D, M, G, L, W, Y, B, R, SEA, SKY, LEAF, DLEAF, SAND, BROWN, ORANGE, SNOW, PINK } = C;
 const SKIN = '#f3c9a0';

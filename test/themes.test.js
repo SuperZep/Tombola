@@ -65,7 +65,7 @@ test('ogni oggetto ha la sua immagine PNG', async () => {
 });
 
 // stesso modulo (con ?v) usato da src/themes/index.js
-import { applyEdits, cleanQuestions, exportEdits, importEdits } from '../src/themes/edits.js?v=35';
+import { applyEdits, cleanQuestions, exportEdits, importEdits } from '../src/themes/edits.js?v=36';
 import { pickValid } from '../src/themes/index.js';
 
 test('domande modificate: pulizia e controlli', () => {
@@ -106,7 +106,7 @@ test('domande modificate: esporta e importa', () => {
   assert.throws(() => importEdits('non json', THEMES));
 });
 
-import { mergeForPublish, setSharedEdits, parseSharedFile } from '../src/themes/edits.js?v=35';
+import { mergeForPublish, setSharedEdits, parseSharedFile } from '../src/themes/edits.js?v=36';
 
 test('domande pubblicate: unione con la bozza e livelli', () => {
   const t = THEMES.cinema;
@@ -128,7 +128,7 @@ test('domande pubblicate: unione con la bozza e livelli', () => {
   assert.deepEqual(getTheme('cinema').items[0].questions, t.items[0].questions);
 });
 
-import { richText, plainText } from '../src/themes/say.js?v=35';
+import { richText, plainText } from '../src/themes/say.js?v=36';
 
 test('temi delle lingue: russo e cinese con 36 parole e due domande', () => {
   for (const id of ['russo', 'cinese']) {
@@ -162,7 +162,7 @@ test('parole cinesi cliccabili nel testo delle domande', () => {
   assert.equal(richText('nessuna parola'), 'nessuna parola');
 });
 
-import { pronHtml } from '../src/themes/say.js?v=35';
+import { pronHtml } from '../src/themes/say.js?v=36';
 
 test('tema pronuncia inglese: tre trascrizioni per parola, ascolto solo dopo la risposta', () => {
   const t = getTheme('inglese-pronuncia');
@@ -184,4 +184,15 @@ test('tema pronuncia inglese: tre trascrizioni per parola, ascolto solo dopo la 
     }
   }
   assert.equal(pronHtml(getTheme('russo'), 'Cosa vuol dire «друг»?', 'Amico'), '');
+});
+
+test('tema pedagogia in tedesco: 36 oggetti con voce tedesca, significato e tre risposte', () => {
+  const t = getTheme('pedagogia-tedesco');
+  assert.equal(t.items.length, 36);
+  assert.equal(t.lang, 'de-DE');
+  for (const it of t.items) {
+    assert.ok(it.it, `${it.name}: manca il significato`);
+    assert.equal(it.questions.length, 2, it.name);
+    for (const q of it.questions) assert.equal(q.options.length, 3, q.q);
+  }
 });
